@@ -17,7 +17,6 @@ const showInactive = ref(false)
 let unsub = () => {}
 
 onMounted(() => {
-  locations.start()
   unsub = onSnapshot(query(collection(db, 'users'), orderBy('name')), (s) => {
     users.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as UserProfile) }))
   })

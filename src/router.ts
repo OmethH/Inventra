@@ -19,6 +19,17 @@ export const router = createRouter({
       component: () => import('@/views/UsersView.vue'),
       meta: { roles: ['super_admin'] },
     },
+    {
+      path: '/locations',
+      component: () => import('@/views/LocationsView.vue'),
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
+    {
+      path: '/locations/:id',
+      component: () => import('@/views/LocationDetailView.vue'),
+      props: true,
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

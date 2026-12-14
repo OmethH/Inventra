@@ -23,3 +23,7 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
 12. **Rules verify audit stamps.** `createdBy`/`updatedBy` must carry the caller's own uid, profile name and one of their roles, with server time, so a stamp cannot be forged from the client.
 13. **No self-lockout.** A super_admin cannot remove their own super_admin role or deactivate themselves (rules and UI).
 14. **Creating a user is two writes** (Auth login, then profile batch). If the second fails, the login is orphaned with no access; delete it in the console. A backend would make it atomic.
+15. **Location id = lowercased code** (`B1` → `b1`). Firestore has no unique constraints; using the code as the id makes duplicates impossible, and the code is therefore immutable.
+16. **Locations are never deleted**, only deactivated, because transfer history refers to them. Scrap (`scrap`, `system: true`) cannot be updated or deleted at all, and no other location may use type `scrap`.
+17. **Managers are assigned on the Users page only.** `locations.managerIds` is derived from user roles + locations in the same batch, so there is one place to edit it.
+18. **Managers load their locations one document at a time** (rules allow `get` on their own locations). A list query cannot be proven against `me().locationIds`, and a manager has only a few locations.

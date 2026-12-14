@@ -1,15 +1,19 @@
 // Checks the deployed Firestore rules against the DEV project, signed in as each seeded demo user.
 // Stands in for emulator rules tests (we run without emulators). Run after `npm run deploy:rules`:
 //   npm run check:rules
-// Every write it makes is reverted or denied, so it is safe to run repeatedly.
+// Every write it makes is reverted, denied or cleaned up (via .secrets/service-account.json),
+// so it is safe to run repeatedly.
 import { readFileSync } from 'node:fs'
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
+import { cert, initializeApp as initAdmin } from 'firebase-admin/app'
+import { getFirestore as getAdminDb } from 'firebase-admin/firestore'
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth'
 import {
   doc,
   getDoc,
   getDocs,
   collection,
+  deleteDoc,
   getFirestore,
   serverTimestamp,
   setDoc,
@@ -35,6 +39,8 @@ const config = {
   appId: env.APP_ID,
 }
 const PASSWORD = 'Passw0rd!'
+initAdmin({ credential: cert(JSON.parse(readFileSync('.secrets/service-account.json', 'utf8'))) })
+const adminDb = () => getAdminDb()
 setLogLevel('silent') // denied writes are expected; the PASS/FAIL lines say what matters
 
 interface Session {
@@ -146,9 +152,60 @@ await check('manager reads other location (b3)', 'deny', () =>
 )
 await check('technician reads a location', 'deny', () => getDoc(doc(tech.db, 'locations', 'b1')))
 await check('admin lists locations', 'allow', () => getDocs(collection(admin.db, 'locations')))
-await check('super_admin renames a location (Step 3 not built yet)', 'deny', () =>
-  updateDoc(doc(superA.db, 'locations', 'b3'), { name: 'x', ...updatedBy(superA) }),
+const b3 = (await getDoc(doc(superA.db, 'locations', 'b3'))).data()!
+await check('super_admin renames a location', 'allow', () =>
+  updateDoc(doc(superA.db, 'locations', 'b3'), { name: 'Rules check', ...updatedBy(superA) }),
 )
+await check('super_admin restores the name', 'allow', () =>
+  updateDoc(doc(superA.db, 'locations', 'b3'), { name: b3.name, ...updatedBy(superA) }),
+)
+await check('admin renames a location', 'deny', () =>
+  updateDoc(doc(admin.db, 'locations', 'b3'), { name: 'x', ...updatedBy(admin) }),
+)
+await check('super_admin changes a location code', 'deny', () =>
+  updateDoc(doc(superA.db, 'locations', 'b3'), { code: 'B9', ...updatedBy(superA) }),
+)
+await check('super_admin deletes a location', 'deny', () =>
+  deleteDoc(doc(superA.db, 'locations', 'b3')),
+)
+await check('super_admin renames Scrap', 'deny', () =>
+  updateDoc(doc(superA.db, 'locations', 'scrap'), { name: 'x', ...updatedBy(superA) }),
+)
+await check('super_admin deactivates Scrap', 'deny', () =>
+  updateDoc(doc(superA.db, 'locations', 'scrap'), { active: false, ...updatedBy(superA) }),
+)
+await check('super_admin deletes Scrap', 'deny', () =>
+  deleteDoc(doc(superA.db, 'locations', 'scrap')),
+)
+const newLoc = (s: Session, code: string, extra = {}) => ({
+  name: 'Rules check',
+  code,
+  type: 'branch',
+  address: '',
+  managerIds: [],
+  active: true,
+  createdBy: stamp(s),
+  createdAt: serverTimestamp(),
+  ...updatedBy(s),
+  ...extra,
+})
+await check('super_admin creates a second Scrap', 'deny', () =>
+  setDoc(doc(superA.db, 'locations', 'scrap2'), newLoc(superA, 'SCRAP2', { type: 'scrap' })),
+)
+await check('super_admin creates location whose id does not match code', 'deny', () =>
+  setDoc(doc(superA.db, 'locations', 'zzx'), newLoc(superA, 'ZZY')),
+)
+await check('admin creates a location', 'deny', () =>
+  setDoc(doc(admin.db, 'locations', 'zzcheck'), newLoc(admin, 'ZZCHECK')),
+)
+await check('super_admin creates a location', 'allow', () =>
+  setDoc(doc(superA.db, 'locations', 'zzcheck'), newLoc(superA, 'ZZCHECK')),
+)
+await check('super_admin overwrites an existing location as new', 'deny', () =>
+  setDoc(doc(superA.db, 'locations', 'zzcheck'), newLoc(superA, 'ZZCHECK')),
+)
+// Locations cannot be deleted through rules; clean up with the dev service account.
+await adminDb().doc('locations/zzcheck').delete()
 
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')

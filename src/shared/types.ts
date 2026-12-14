@@ -159,3 +159,10 @@ export const ROLE_LABELS: Record<Role, string> = {
   location_manager: 'Location manager',
   technician: 'Technician',
 }
+
+export const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
+  branch: 'Branch',
+  head_office: 'Head office',
+  warehouse: 'Warehouse',
+  scrap: 'Scrap',
+}

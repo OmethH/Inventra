@@ -14,6 +14,12 @@ const drawer = ref<boolean | null>(null) // null = Vuetify decides by screen siz
 // Each phase step adds its pages here.
 const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
   { title: 'Home', icon: 'mdi-home', to: '/' },
+  {
+    title: 'Locations',
+    icon: 'mdi-map-marker',
+    to: '/locations',
+    roles: ['admin', 'approver', 'location_manager'],
+  },
   { title: 'Users', icon: 'mdi-account-multiple', to: '/users', roles: ['super_admin'] },
 ]
 const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))

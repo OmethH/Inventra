@@ -46,12 +46,25 @@ service cloud.firestore {
       allow delete: if false; // deactivate instead
     }
 
-    // ---- locations (Step 3 adds create/edit and the Scrap protection)
+    // ---- locations. Doc id = lowercased code (keeps codes unique). Never deleted: deactivate instead.
+    // The system location `scrap` is created by the seed and cannot be changed at all.
+    function validLocation(d) {
+      return d.keys().hasOnly(['name', 'code', 'type', 'address', 'managerIds', 'active',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.name is string && d.name.size() > 0
+        && d.code is string && d.code.matches('^[A-Z0-9]{1,10}$')
+        && d.type in ['branch', 'head_office', 'warehouse']
+        && d.address is string && d.managerIds is list && d.active is bool;
+    }
     match /locations/{id} {
       allow read: if hasRole('admin') || hasRole('approver') || (active() && id in me().locationIds);
-      // Step 2: super_admin keeps managerIds in sync when saving a user.
-      allow update: if hasRole('super_admin') && changes().hasOnly(['managerIds', 'updatedBy', 'updatedAt'])
-        && request.resource.data.managerIds is list && updateAuditOk();
+      allow create: if hasRole('super_admin') && id != 'scrap'
+        && validLocation(request.resource.data) && id == request.resource.data.code.lower()
+        && request.resource.data.managerIds.size() == 0 && createAuditOk();
+      allow update: if hasRole('super_admin') && id != 'scrap'
+        && validLocation(request.resource.data) && request.resource.data.code == resource.data.code
+        && updateAuditOk();
+      allow delete: if false;
     }
 
     // Everything else is closed until its Phase 1 step adds rules.

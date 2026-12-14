@@ -123,6 +123,7 @@ async function main() {
   const batch = db.batch()
   const locName = Object.fromEntries(locations.map((l) => [l.id, l.name]))
 
+  const managerIds: Record<string, string[]> = {}
   for (const u of users) {
     const { uid } = await auth.createUser({
       email: u.email,
@@ -130,25 +131,23 @@ async function main() {
       displayName: u.name,
     })
     batch.set(db.doc(`users/${uid}`), { ...u, phone: '', active: true, ...audit })
-    for (const l of u.locationIds) {
-      batch.set(
-        db.doc(`locations/${l}`),
-        { managerIds: FieldValue.arrayUnion(uid) },
-        { merge: true },
-      )
+    if (u.roles.includes('location_manager')) {
+      for (const l of u.locationIds) (managerIds[l] ??= []).push(uid)
     }
   }
 
-  for (const l of locations) {
-    batch.set(
-      db.doc(`locations/${l.id}`),
-      { address: '', active: true, ...l, ...audit },
-      { merge: true },
-    )
+  for (const { id, ...l } of locations) {
+    batch.set(db.doc(`locations/${id}`), {
+      address: '',
+      active: true,
+      managerIds: managerIds[id] ?? [],
+      ...l,
+      ...audit,
+    })
   }
 
   for (const t of itemTypes) {
-    const { cats, ...rest } = { cats: [] as readonly string[], ...t }
+    const { cats, id: _id, ...rest } = { cats: [] as readonly string[], ...t }
     const inUse = true // every seeded type gets stock or assets below
     batch.set(db.doc(`itemTypes/${t.id}`), {
       ...rest,
