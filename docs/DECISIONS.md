@@ -18,3 +18,4 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
    - Users are created by the super_admin from the app through a secondary Firebase app instance, so the admin stays signed in.
    - Email/password sign-up cannot be switched off without a backend, so anyone with the public API key could create an Auth account. Such accounts have no `users` profile, and rules and the app deny everything to them.
    - No automated rules tests (they need the emulator). Rules are checked by hand against the dev project.
+10. **Dev Firestore is in `nam5` (US)**, created automatically by the first rules deploy. Location is permanent; fine for dev. **Production must be created in `asia-south1` before its first deploy.**

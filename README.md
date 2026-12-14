@@ -6,7 +6,7 @@ Vue 3 + TypeScript + Vuetify, talking directly to Firebase (Auth, Firestore, Sto
 
 1. In the [Firebase console](https://console.firebase.google.com) create a project named **inventra-dev**.
 2. **Build > Authentication > Get started**, enable **Email/Password**.
-3. **Build > Firestore Database > Create database**, production mode, location `asia-south1` (Mumbai).
+3. **Build > Firestore Database > Create database**, production mode, location `asia-south1` (Mumbai). Do this before the first deploy, or the CLI creates it in the US and the location cannot be changed.
 4. **Project settings > Your apps > Add app > Web**. Copy the config values into `.env.local` (see `.env.example`).
 5. **Project settings > Service accounts > Generate new private key**. Save it as `.secrets/service-account.json` (gitignored, never commit it).
 
