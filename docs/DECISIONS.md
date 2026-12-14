@@ -17,5 +17,9 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
    - Transfers, counters and history writes are client-side Firestore transactions. Rules enforce _who_ may write and _shape_ (create-only history and transfers, quantity >= 0, Scrap protected, tracking-mode lock), but cannot prove a transfer doc matches its stock changes. That is acceptable because only admins can transfer; revisit if a less-trusted role ever gets write access.
    - Users are created by the super_admin from the app through a secondary Firebase app instance, so the admin stays signed in.
    - Email/password sign-up cannot be switched off without a backend, so anyone with the public API key could create an Auth account. Such accounts have no `users` profile, and rules and the app deny everything to them.
-   - No automated rules tests (they need the emulator). Rules are checked by hand against the dev project.
+   - No emulator rules tests. Instead `npm run check:rules` signs in as each seeded demo user against the dev project and asserts allow/deny for every rule; writes it makes are reverted or denied. Run it after every rules deploy.
 10. **Dev Firestore is in `nam5` (US)**, created automatically by the first rules deploy. Location is permanent; fine for dev. **Production must be created in `asia-south1` before its first deploy.**
+11. **Users are never deleted, only deactivated.** Without a backend the app cannot disable an Auth login, so deactivation works through the profile: rules deny inactive users everything, and the app signs them out.
+12. **Rules verify audit stamps.** `createdBy`/`updatedBy` must carry the caller's own uid, profile name and one of their roles, with server time, so a stamp cannot be forged from the client.
+13. **No self-lockout.** A super_admin cannot remove their own super_admin role or deactivate themselves (rules and UI).
+14. **Creating a user is two writes** (Auth login, then profile batch). If the second fails, the login is orphaned with no access; delete it in the console. A backend would make it atomic.

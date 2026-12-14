@@ -14,6 +14,11 @@ export const router = createRouter({
   routes: [
     { path: '/login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
     { path: '/', component: () => import('@/views/HomeView.vue') },
+    {
+      path: '/users',
+      component: () => import('@/views/UsersView.vue'),
+      meta: { roles: ['super_admin'] },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

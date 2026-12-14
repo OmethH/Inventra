@@ -12,7 +12,8 @@
     "test": "vitest run",
     "seed": "tsx scripts/seed.ts",
     "deploy:rules": "firebase deploy --only firestore,storage",
-    "deploy": "npm run build && firebase deploy"
+    "deploy": "npm run build && firebase deploy",
+    "check:rules": "tsx scripts/check-rules.mts"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { useAuth } from '@/stores/auth'
-import type { Role } from '@/shared/types'
+import { ROLE_LABELS, type Role } from '@/shared/types'
 
 const auth = useAuth()
 const route = useRoute()
@@ -14,9 +14,10 @@ const drawer = ref<boolean | null>(null) // null = Vuetify decides by screen siz
 // Each phase step adds its pages here.
 const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
   { title: 'Home', icon: 'mdi-home', to: '/' },
+  { title: 'Users', icon: 'mdi-account-multiple', to: '/users', roles: ['super_admin'] },
 ]
 const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))
-const roleLabel = computed(() => auth.primaryRole?.replace('_', ' ') ?? '')
+const roleLabel = computed(() => (auth.primaryRole ? ROLE_LABELS[auth.primaryRole] : ''))
 
 async function logout() {
   await auth.logout()
@@ -46,7 +47,7 @@ async function logout() {
         <v-app-bar-title>Inventra</v-app-bar-title>
         <div class="text-right mr-2 text-body-2" style="line-height: 1.2">
           <div>{{ auth.displayName }}</div>
-          <div class="text-caption text-capitalize">{{ roleLabel }}</div>
+          <div class="text-caption">{{ roleLabel }}</div>
         </div>
         <v-btn icon="mdi-logout" title="Sign out" @click="logout" />
       </v-app-bar>

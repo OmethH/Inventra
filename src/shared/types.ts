@@ -151,3 +151,11 @@ export type HistoryEntry = {
       disposal?: Disposal
     }
 )
+
+export const ROLE_LABELS: Record<Role, string> = {
+  super_admin: 'Super admin',
+  admin: 'Admin',
+  approver: 'Approver',
+  location_manager: 'Location manager',
+  technician: 'Technician',
+}

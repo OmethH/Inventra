@@ -28,6 +28,8 @@ Demo logins (password `Passw0rd!`): `super@pw.test`, `admin@pw.test`, `approver@
 
 `npm run typecheck`, `npm run lint`, `npm test`. CI runs all three on every pull request.
 
+`npm run check:rules` checks the deployed Firestore rules against the dev project as each demo user (run after `npm run deploy:rules`).
+
 ## Deploy
 
 `npm run deploy` builds the app and deploys hosting, rules and indexes to the project in `.firebaserc`.

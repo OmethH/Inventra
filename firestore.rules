@@ -1,15 +1,57 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ---- helpers. Roles/locations live on users/{uid}; a user with no active profile has no access.
+    // ---- identity. Roles/locations live on users/{uid}; a user with no active profile has no access.
     function signedIn() { return request.auth != null; }
-    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function active() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(myPath()).data; }
+    function active() { return signedIn() && exists(myPath()) && me().active == true; }
     function hasRole(r) { return active() && (r in me().roles || 'super_admin' in me().roles); }
 
-    match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
-      allow write: if hasRole('super_admin');
+    // ---- audit stamps (CLAUDE.md rule 6): must name the real caller and use server time.
+    function stampedBy(by) {
+      return by.id == request.auth.uid && by.name == me().name && by.role in me().roles;
+    }
+    function createAuditOk() {
+      let d = request.resource.data;
+      return stampedBy(d.createdBy) && stampedBy(d.updatedBy)
+        && d.createdAt == request.time && d.updatedAt == request.time;
+    }
+    function updateAuditOk() {
+      let d = request.resource.data;
+      return stampedBy(d.updatedBy) && d.updatedAt == request.time
+        && d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt;
+    }
+    function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---- users
+    function validUser(d) {
+      return d.keys().hasOnly(['name', 'email', 'designation', 'phone', 'roles', 'locationIds', 'active',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.name is string && d.name.size() > 0
+        && d.email is string && d.designation is string && d.phone is string
+        && d.roles is list && d.roles.size() > 0
+        && d.roles.hasOnly(['super_admin', 'admin', 'approver', 'location_manager', 'technician'])
+        && d.locationIds is list && d.active is bool;
+    }
+    match /users/{id} {
+      allow read: if signedIn() && (request.auth.uid == id || hasRole('admin'));
+      allow create: if hasRole('super_admin') && request.auth.uid != id
+        && validUser(request.resource.data) && createAuditOk();
+      allow update: if hasRole('super_admin') && validUser(request.resource.data) && updateAuditOk()
+        && request.resource.data.email == resource.data.email
+        // no self-lockout: a super_admin cannot drop their own role or deactivate themselves
+        && (id != request.auth.uid
+            || ('super_admin' in request.resource.data.roles && request.resource.data.active == true));
+      allow delete: if false; // deactivate instead
+    }
+
+    // ---- locations (Step 3 adds create/edit and the Scrap protection)
+    match /locations/{id} {
+      allow read: if hasRole('admin') || hasRole('approver') || (active() && id in me().locationIds);
+      // Step 2: super_admin keeps managerIds in sync when saving a user.
+      allow update: if hasRole('super_admin') && changes().hasOnly(['managerIds', 'updatedBy', 'updatedAt'])
+        && request.resource.data.managerIds is list && updateAuditOk();
     }
 
     // Everything else is closed until its Phase 1 step adds rules.
