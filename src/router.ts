@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import type { Role } from '@shared/types'
+import type { Role } from '@/shared/types'
 import { useAuth } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -23,6 +23,6 @@ router.beforeEach(async (to) => {
   await auth.ready
   if (to.meta.public) return auth.user && to.path === '/login' ? '/' : true
   if (!auth.user) return { path: '/login', query: { next: to.fullPath } }
-  if (to.meta.roles && !auth.hasRole('super_admin', ...to.meta.roles)) return '/'
+  if (to.meta.roles && !auth.hasRole(...to.meta.roles)) return '/'
   return true
 })

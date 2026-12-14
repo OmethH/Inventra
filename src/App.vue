@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { useAuth } from '@/stores/auth'
-import type { Role } from '@shared/types'
+import type { Role } from '@/shared/types'
 
 const auth = useAuth()
 const route = useRoute()
@@ -15,9 +15,7 @@ const drawer = ref<boolean | null>(null) // null = Vuetify decides by screen siz
 const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
   { title: 'Home', icon: 'mdi-home', to: '/' },
 ]
-const visibleNav = computed(() =>
-  nav.filter((n) => !n.roles || auth.hasRole('super_admin', ...n.roles)),
-)
+const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))
 const roleLabel = computed(() => auth.primaryRole?.replace('_', ' ') ?? '')
 
 async function logout() {

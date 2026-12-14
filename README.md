@@ -1,45 +1,33 @@
 # Inventra — Power World equipment inventory
 
-Vue 3 + Vuetify + Firebase (Auth, Firestore, Storage, Cloud Functions). Project rules: [CLAUDE.md](CLAUDE.md). Design log: [docs/DECISIONS.md](docs/DECISIONS.md).
+Vue 3 + TypeScript + Vuetify, talking directly to Firebase (Auth, Firestore, Storage). There is no backend server: Firestore security rules are the trusted layer. Project rules: [CLAUDE.md](CLAUDE.md). Design log: [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## Prerequisites
+## One-time Firebase setup (dev project)
 
-- Node 22+
-- Java 21+ (Firestore emulator), e.g. `winget install Microsoft.OpenJDK.21`
+1. In the [Firebase console](https://console.firebase.google.com) create a project named **inventra-dev**.
+2. **Build > Authentication > Get started**, enable **Email/Password**.
+3. **Build > Firestore Database > Create database**, production mode, location `asia-south1` (Mumbai).
+4. **Project settings > Your apps > Add app > Web**. Copy the config values into `.env.local` (see `.env.example`).
+5. **Project settings > Service accounts > Generate new private key**. Save it as `.secrets/service-account.json` (gitignored, never commit it).
 
-## Setup
+Use a separate project for production later. Local dev must never point at production.
+
+## Run
 
 ```sh
 npm install
-npm install --prefix functions
-cp .env.example .env.local   # defaults point at the emulators
+npx firebase login          # once
+npm run deploy:rules        # push firestore.rules, indexes and storage.rules to the dev project
+npm run seed                # demo data, dev project only
+npm run dev                 # http://localhost:5173
 ```
 
-## Run locally (emulators only)
-
-```sh
-npm run dev
-```
-
-This builds functions, starts the Auth/Firestore/Storage/Functions emulators, seeds demo data and starts Vite. (`npm run dev:app` starts Vite alone, for when the emulators are already running via `npm run emu`.)
-
-- App: http://localhost:5173
-- Emulator UI: http://localhost:4000
-- Demo logins (password `Passw0rd!`): `super@pw.test`, `admin@pw.test`, `approver@pw.test`, `manager@pw.test` (Branch 1 and 2), `tech@pw.test`
-
-Emulator data is reset on every start. Run `npm run seed` against an already-running emulator (`npm run emu`) to load the demo data.
+Demo logins (password `Passw0rd!`): `super@pw.test`, `admin@pw.test`, `approver@pw.test`, `manager@pw.test` (Branch 1 and 2), `tech@pw.test`.
 
 ## Checks
 
-| Command             | What                                            |
-| ------------------- | ----------------------------------------------- |
-| `npm run typecheck` | vue-tsc + functions tsc                         |
-| `npm run lint`      | ESLint                                          |
-| `npm test`          | unit tests (Vitest)                             |
-| `npm run test:emu`  | rules and functions tests against the emulators |
-
-CI runs all four on every pull request.
+`npm run typecheck`, `npm run lint`, `npm test`. CI runs all three on every pull request.
 
 ## Deploy
 
-Not set up yet (Phase 4). Deploying functions needs a real Firebase project on the Blaze plan: fill `.env.local` with its config, set `VITE_USE_EMULATORS=false`, add the project to `.firebaserc`, then `npx firebase deploy`.
+`npm run deploy` builds the app and deploys hosting, rules and indexes to the project in `.firebaserc`.

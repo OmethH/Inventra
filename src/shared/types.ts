@@ -1,4 +1,4 @@
-// Shared data model. Imported by the app (@shared/types) and by Cloud Functions.
+// Data model shared by the app and the seed script.
 // Timestamps are typed loosely so the same types work with client and admin SDKs.
 export type Ts = { toDate(): Date }
 
@@ -47,7 +47,7 @@ export interface ItemType extends Audit {
   trackingMode: TrackingMode
   description: string
   active: boolean
-  /** Set by functions when the first stock/asset of this type exists. Locks trackingMode. Never cleared. */
+  /** Set (in the same transaction) when the first stock/asset of this type is created. Locks trackingMode. Rules forbid clearing it. */
   inUse: boolean
 }
 

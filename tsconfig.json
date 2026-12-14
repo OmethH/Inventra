@@ -11,7 +11,7 @@
     "noEmit": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "node"],
-    "paths": { "@/*": ["./src/*"], "@shared/*": ["./functions/src/shared/*"] }
+    "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/**/*", "scripts/**/*", "tests/**/*", "functions/src/shared/**/*", "*.config.ts"]
+  "include": ["src/**/*", "scripts/**/*", "tests/**/*", "*.config.ts"]
 }

@@ -12,10 +12,10 @@ An equipment inventory system for Power World Fitness Centers, a multi-branch gy
 
 - Frontend: Vue 3 + TypeScript + Vite, Vue Router, Pinia
 - UI: Vuetify 4 (MIT), mobile-friendly layouts. PrimeVue was rejected: v5 is commercially licensed.
-- Backend: Firebase — Authentication, Cloud Firestore, Cloud Storage (photos, bills), Cloud Functions (TypeScript) for anything that must be trusted (transfers, approvals, notifications, exports)
+- Backend: **none of our own**. The Vue app talks to Firebase directly: Authentication, Cloud Firestore, Cloud Storage (photos, bills). Multi-document changes (transfers, approvals) run as Firestore transactions from the client; Firestore security rules are the trusted guard. No Cloud Functions.
 - Hosting: Firebase Hosting, deployed by GitHub Actions
-- Testing: Vitest for units, Firebase Emulator Suite for rules and functions tests
-- Local dev: Firebase emulators; never point local dev at production
+- Testing: Vitest for unit tests (keep business logic in pure functions so it is testable without Firebase)
+- Local dev: a separate `inventra-dev` Firebase project (no emulators); never point local dev at production
 
 ## Core domain rules (never break these)
 
@@ -30,7 +30,7 @@ An equipment inventory system for Power World Fitness Centers, a multi-branch gy
 5. **History is append-only.** Transfers and history entries are never edited or deleted. A mistake is corrected by a new reversing entry.
 6. **Every write records who and when** (user id, display name, role, server timestamp).
 7. **Approvals use the logged-in user's identity** (name and designation from their profile), never typed text.
-8. **Security is enforced on the server** (Firestore rules and Cloud Functions), not just hidden in the UI.
+8. **Security is enforced by Firestore/Storage security rules**, not just hidden in the UI. Rules read the caller's roles from `users/{uid}`.
 
 ## Roles
 
@@ -46,7 +46,7 @@ A user can have several roles and several locations.
 
 ## Reference numbers
 
-Human-readable, sequential per year, generated server-side: `TRF-2026-0001` (transfer), `JOB-2026-0001` (repair job), `BILL-2026-0001` (bill), asset tags `PW-<TYPECODE>-0001`.
+Human-readable, sequential per year, generated inside a Firestore transaction on a `counters` doc: `TRF-2026-0001` (transfer), `JOB-2026-0001` (repair job), `BILL-2026-0001` (bill), asset tags `PW-<TYPECODE>-0001`.
 
 ## How to work in this repo
 

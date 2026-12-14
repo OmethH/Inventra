@@ -4,16 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm --prefix functions run build && firebase emulators:exec --ui \"npm run seed && vite\"",
-    "dev:app": "vite",
-    "emu": "npm --prefix functions run build && firebase emulators:start",
+    "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
-    "typecheck": "vue-tsc --noEmit && npm --prefix functions run typecheck",
+    "typecheck": "vue-tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run --project unit",
-    "test:emu": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions \"vitest run --project emulator\"",
-    "seed": "tsx scripts/seed.ts"
+    "test": "vitest run",
+    "seed": "tsx scripts/seed.ts",
+    "deploy:rules": "firebase deploy --only firestore,storage",
+    "deploy": "npm run build && firebase deploy"
   },
   "dependencies": {
     "@mdi/font": "^7.4.47",
@@ -25,7 +24,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/eslint-config-typescript": "^14.9.0",

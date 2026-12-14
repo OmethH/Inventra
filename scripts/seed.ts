@@ -1,15 +1,20 @@
-// Loads demo data into the Firebase emulators. Refuses to run against anything else.
-//   npm run seed            (emulators must be running; `npm run dev:emu` does this for you)
-import { initializeApp } from 'firebase-admin/app'
+// Loads demo data into the DEV Firebase project. Refuses any project id without "dev" in it.
+//   1. Firebase console > Project settings > Service accounts > Generate new private key
+//   2. Save it as .secrets/service-account.json (gitignored)
+//   3. npm run seed
+import { readFileSync } from 'node:fs'
+import { cert, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { FieldValue, getFirestore } from 'firebase-admin/firestore'
-import type { Actor, Role } from '../functions/src/shared/types'
-import { SCRAP_ID } from '../functions/src/shared/types'
+import type { Actor, Role } from '../src/shared/types'
+import { SCRAP_ID } from '../src/shared/types'
 
-process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080'
-process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099'
-const projectId = 'demo-inventra' // demo-* project ids can only ever talk to emulators
-initializeApp({ projectId })
+const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS ?? '.secrets/service-account.json'
+const key = JSON.parse(readFileSync(keyPath, 'utf8'))
+if (!String(key.project_id).includes('dev')) {
+  throw new Error(`Refusing to seed "${key.project_id}": demo data only goes into a dev project.`)
+}
+initializeApp({ credential: cert(key) })
 const db = getFirestore()
 const auth = getAuth()
 
@@ -124,7 +129,6 @@ async function main() {
       password: DEMO_PASSWORD,
       displayName: u.name,
     })
-    await auth.setCustomUserClaims(uid, { roles: u.roles, locationIds: u.locationIds })
     batch.set(db.doc(`users/${uid}`), { ...u, phone: '', active: true, ...audit })
     for (const l of u.locationIds) {
       batch.set(

@@ -1,14 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ---- helpers: roles and locations come from custom claims set by the createUser/updateUser functions
+    // ---- helpers. Roles/locations live on users/{uid}; a user with no active profile has no access.
     function signedIn() { return request.auth != null; }
-    function roles() { return signedIn() && request.auth.token.roles is list ? request.auth.token.roles : []; }
-    function hasRole(r) { return r in roles() || 'super_admin' in roles(); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function hasRole(r) { return active() && (r in me().roles || 'super_admin' in me().roles); }
 
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
-      allow write: if false; // only via functions
+      allow write: if hasRole('super_admin');
     }
 
     // Everything else is closed until its Phase 1 step adds rules.
