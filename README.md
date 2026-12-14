@@ -18,10 +18,10 @@ cp .env.example .env.local   # defaults point at the emulators
 ## Run locally (emulators only)
 
 ```sh
-npm run dev:emu
+npm run dev
 ```
 
-This builds functions, starts the Auth/Firestore/Storage/Functions emulators, seeds demo data and starts Vite.
+This builds functions, starts the Auth/Firestore/Storage/Functions emulators, seeds demo data and starts Vite. (`npm run dev:app` starts Vite alone, for when the emulators are already running via `npm run emu`.)
 
 - App: http://localhost:5173
 - Emulator UI: http://localhost:4000

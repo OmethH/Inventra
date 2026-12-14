@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:emu": "npm --prefix functions run build && firebase emulators:exec --ui \"npm run seed && vite\"",
+    "dev": "npm --prefix functions run build && firebase emulators:exec --ui \"npm run seed && vite\"",
+    "dev:app": "vite",
     "emu": "npm --prefix functions run build && firebase emulators:start",
     "build": "vue-tsc --noEmit && vite build",
     "typecheck": "vue-tsc --noEmit && npm --prefix functions run typecheck",
