@@ -1,0 +1,153 @@
+// Shared data model. Imported by the app (@shared/types) and by Cloud Functions.
+// Timestamps are typed loosely so the same types work with client and admin SDKs.
+export type Ts = { toDate(): Date }
+
+export const ROLES = ['super_admin', 'admin', 'approver', 'location_manager', 'technician'] as const
+export type Role = (typeof ROLES)[number]
+
+export interface Actor {
+  id: string
+  name: string
+  role: Role
+}
+
+export interface Audit {
+  createdBy: Actor
+  createdAt: Ts
+  updatedBy: Actor
+  updatedAt: Ts
+}
+
+export interface UserProfile extends Audit {
+  name: string
+  email: string
+  designation: string
+  phone: string
+  roles: Role[]
+  locationIds: string[]
+  active: boolean
+}
+
+export const SCRAP_ID = 'scrap'
+export type LocationType = 'branch' | 'head_office' | 'warehouse' | 'scrap'
+export interface Location extends Audit {
+  name: string
+  code: string
+  type: LocationType
+  address: string
+  managerIds: string[]
+  active: boolean
+  system?: boolean
+}
+
+export type TrackingMode = 'quantity' | 'individual'
+export interface ItemType extends Audit {
+  name: string
+  code: string
+  trackingMode: TrackingMode
+  description: string
+  active: boolean
+  /** Set by functions when the first stock/asset of this type exists. Locks trackingMode. Never cleared. */
+  inUse: boolean
+}
+
+export interface Category extends Audit {
+  itemTypeId: string
+  name: string
+  sortOrder: number
+  active: boolean
+}
+
+export type AssetStatus = 'in_use' | 'under_repair' | 'in_storage' | 'scrapped' | 'sold'
+export interface Disposal {
+  outcome: 'scrapped' | 'sold'
+  buyer?: string
+  amount?: number
+}
+export interface Asset extends Audit {
+  assetTag: string
+  itemTypeId: string
+  itemTypeName: string
+  name: string
+  brand: string
+  model: string
+  serialNo: string
+  locationId: string
+  locationName: string
+  status: AssetStatus
+  condition: string
+  purchaseDate: string | null // YYYY-MM-DD
+  purchaseCost: number | null // LKR
+  warrantyEndDate: string | null
+  supplierId: string | null // plain value until Phase 3 suppliers
+  photos: string[]
+  notes: string
+  disposal?: Disposal
+}
+
+export interface Stock {
+  locationId: string
+  locationName: string
+  itemTypeId: string
+  itemTypeName: string
+  categoryId: string
+  categoryName: string
+  quantity: number
+  updatedAt: Ts
+}
+
+export type TransferLine =
+  | {
+      kind: 'asset'
+      assetId: string
+      assetTag: string
+      name: string
+      itemTypeId: string
+      itemTypeName: string
+    }
+  | {
+      kind: 'stock'
+      categoryId: string
+      categoryName: string
+      itemTypeId: string
+      itemTypeName: string
+      quantity: number
+    }
+
+export interface Transfer {
+  transferNo: string
+  date: Ts
+  fromLocationId: string
+  fromLocationName: string
+  toLocationId: string
+  toLocationName: string
+  locationIds: string[] // [from, to] for array-contains queries
+  itemTypeIds: string[]
+  lines: TransferLine[]
+  totalQty: number
+  reason: string
+  createdBy: Actor
+  createdAt: Ts
+  status: 'completed' // Phase 4 adds 'in_transit'
+  reversalOf?: { id: string; transferNo: string }
+  reversedBy?: { id: string; transferNo: string }
+  disposal?: Disposal
+}
+
+// History lives in assets/{id}/history and categories/{id}/history. Append-only.
+export type HistoryEntry = {
+  at: Ts
+  by: Actor
+} & (
+  | { type: 'added'; locationName: string; quantity?: number; note?: string }
+  | {
+      type: 'transfer'
+      transferId: string
+      transferNo: string
+      fromLocationName: string
+      toLocationName: string
+      quantity?: number // category history only
+      categoryLabel?: string // e.g. "Dumbbell 10 kg"
+      disposal?: Disposal
+    }
+)

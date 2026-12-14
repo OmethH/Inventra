@@ -1,0 +1,11 @@
+node_modules/
+dist/
+functions/lib/
+.env.local
+.env.*.local
+*.log
+.firebase/
+.emulator-data/
+firebase-debug.*
+firestore-debug.*
+ui-debug.*

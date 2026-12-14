@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { fmtDateTime, historyText, transferLineText } from './format'
+import type { Actor, Transfer } from './types'
+
+// 11 Dec 2026 10:45 in Colombo (UTC+5:30)
+const at = { toDate: () => new Date('2026-12-11T05:15:00Z') }
+const by: Actor = { id: 'u1', name: 'Kasun', role: 'admin' }
+
+describe('format', () => {
+  it('formats date-time in Asia/Colombo', () => {
+    expect(fmtDateTime(at.toDate())).toBe('11 Dec 2026, 10:45')
+  })
+
+  it('formats asset and category transfer history exactly as specified', () => {
+    const base = {
+      type: 'transfer',
+      at,
+      by,
+      transferId: 't',
+      fromLocationName: 'Branch 1',
+      toLocationName: 'Branch 3',
+    } as const
+    expect(historyText({ ...base, transferNo: 'TRF-2026-0001' })).toBe(
+      '11 Dec 2026: Transferred from Branch 1 to Branch 3 by Kasun. Ref TRF-2026-0001',
+    )
+    expect(
+      historyText({
+        ...base,
+        transferNo: 'TRF-2026-0002',
+        quantity: 6,
+        categoryLabel: 'Dumbbell 10 kg',
+      }),
+    ).toBe(
+      '11 Dec 2026: 6 x Dumbbell 10 kg moved from Branch 1 to Branch 3 by Kasun. Ref TRF-2026-0002',
+    )
+  })
+
+  it('formats transfers in/out lines exactly as specified', () => {
+    const t = { date: at, fromLocationName: 'Branch 1', toLocationName: 'Branch 3' } as Transfer
+    const line = {
+      kind: 'asset',
+      assetId: 'a',
+      assetTag: 'PW-TM-014',
+      name: 'T',
+      itemTypeId: 'tm',
+      itemTypeName: 'Treadmill',
+    } as const
+    expect(transferLineText(t, line, 'out')).toBe(
+      '11 Dec 2026: 1 x Treadmill PW-TM-014 sent to Branch 3',
+    )
+    expect(transferLineText(t, line, 'in')).toBe(
+      '11 Dec 2026: 1 x Treadmill PW-TM-014 received from Branch 1',
+    )
+  })
+})

@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ---- helpers: roles and locations come from custom claims set by the createUser/updateUser functions
+    function signedIn() { return request.auth != null; }
+    function roles() { return signedIn() && request.auth.token.roles is list ? request.auth.token.roles : []; }
+    function hasRole(r) { return r in roles() || 'super_admin' in roles(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || hasRole('admin'));
+      allow write: if false; // only via functions
+    }
+
+    // Everything else is closed until its Phase 1 step adds rules.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

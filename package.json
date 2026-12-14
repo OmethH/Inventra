@@ -1,0 +1,52 @@
+{
+  "name": "inventra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emu": "npm --prefix functions run build && firebase emulators:exec --ui \"npm run seed && vite\"",
+    "emu": "npm --prefix functions run build && firebase emulators:start",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit && npm --prefix functions run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "vitest run --project unit",
+    "test:emu": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage,functions \"vitest run --project emulator\"",
+    "seed": "tsx scripts/seed.ts"
+  },
+  "dependencies": {
+    "@mdi/font": "^7.4.47",
+    "firebase": "^13.5.0",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.1",
+    "vuetify": "^4.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/eslint-config-typescript": "^14.9.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "firebase-admin": "^14.6.0",
+    "firebase-tools": "^15.39.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vite-plugin-vuetify": "^2.1.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
+  },
+  "allowScripts": {
+    "@firebase/util@1.15.4": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true,
+    "re2": false
+  }
+}

@@ -1,0 +1,48 @@
+import type { HistoryEntry, Transfer, TransferLine } from './types.js'
+
+const TZ = 'Asia/Colombo'
+const dateFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TZ,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+const timeFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TZ,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+/** `11 Dec 2026` */
+export const fmtDate = (d: Date) => dateFmt.format(d)
+/** `11 Dec 2026, 10:45` */
+export const fmtDateTime = (d: Date) => `${fmtDate(d)}, ${timeFmt.format(d)}`
+/** `LKR 18,500` */
+export const fmtLKR = (n: number) =>
+  `LKR ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
+
+/** `1 x Treadmill PW-TM-014` or `6 x Dumbbell 10 kg` */
+export const lineLabel = (l: TransferLine) =>
+  l.kind === 'asset'
+    ? `1 x ${l.itemTypeName} ${l.assetTag}`
+    : `${l.quantity} x ${l.itemTypeName} ${l.categoryName}`
+
+export function historyText(h: HistoryEntry): string {
+  const day = fmtDate(h.at.toDate())
+  if (h.type === 'added') {
+    const qty = h.quantity ? `${h.quantity} added` : 'Added to system'
+    return `${day}: ${qty} at ${h.locationName} by ${h.by.name}.${h.note ? ' ' + h.note : ''}`
+  }
+  const route = `from ${h.fromLocationName} to ${h.toLocationName} by ${h.by.name}. Ref ${h.transferNo}`
+  return h.quantity
+    ? `${day}: ${h.quantity} x ${h.categoryLabel} moved ${route}`
+    : `${day}: Transferred ${route}`
+}
+
+/** Location tabs: `11 Dec 2026: 1 x Treadmill PW-TM-014 sent to Branch 3` */
+export function transferLineText(t: Transfer, l: TransferLine, direction: 'in' | 'out'): string {
+  const where =
+    direction === 'out' ? `sent to ${t.toLocationName}` : `received from ${t.fromLocationName}`
+  return `${fmtDate(t.date.toDate())}: ${lineLabel(l)} ${where}`
+}

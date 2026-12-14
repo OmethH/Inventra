@@ -1,0 +1,237 @@
+// Loads demo data into the Firebase emulators. Refuses to run against anything else.
+//   npm run seed            (emulators must be running; `npm run dev:emu` does this for you)
+import { initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
+import { FieldValue, getFirestore } from 'firebase-admin/firestore'
+import type { Actor, Role } from '../functions/src/shared/types'
+import { SCRAP_ID } from '../functions/src/shared/types'
+
+process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080'
+process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099'
+const projectId = 'demo-inventra' // demo-* project ids can only ever talk to emulators
+initializeApp({ projectId })
+const db = getFirestore()
+const auth = getAuth()
+
+export const DEMO_PASSWORD = 'Passw0rd!'
+const now = FieldValue.serverTimestamp()
+const system: Actor = { id: 'seed', name: 'System', role: 'super_admin' }
+const audit = { createdBy: system, createdAt: now, updatedBy: system, updatedAt: now }
+
+const locations = [
+  { id: 'ho', name: 'Head Office', code: 'HO', type: 'head_office' },
+  { id: 'wh', name: 'Main Warehouse', code: 'WH', type: 'warehouse' },
+  { id: 'b1', name: 'Branch 1', code: 'B1', type: 'branch' },
+  { id: 'b2', name: 'Branch 2', code: 'B2', type: 'branch' },
+  { id: 'b3', name: 'Branch 3', code: 'B3', type: 'branch' },
+  { id: SCRAP_ID, name: 'Scrap', code: 'SCRAP', type: 'scrap', system: true },
+] as const
+
+const users: {
+  email: string
+  name: string
+  designation: string
+  roles: Role[]
+  locationIds: string[]
+}[] = [
+  {
+    email: 'super@pw.test',
+    name: 'Sanjeewa Silva',
+    designation: 'IT Manager',
+    roles: ['super_admin'],
+    locationIds: [],
+  },
+  {
+    email: 'admin@pw.test',
+    name: 'Kasun Fernando',
+    designation: 'Operations Executive',
+    roles: ['admin'],
+    locationIds: [],
+  },
+  {
+    email: 'approver@pw.test',
+    name: 'R. Perera',
+    designation: 'Finance Manager',
+    roles: ['approver'],
+    locationIds: [],
+  },
+  {
+    email: 'manager@pw.test',
+    name: 'Dilini Jayasinghe',
+    designation: 'Branch Manager',
+    roles: ['location_manager'],
+    locationIds: ['b1', 'b2'],
+  },
+  {
+    email: 'tech@pw.test',
+    name: 'Nimal Bandara',
+    designation: 'Technician',
+    roles: ['technician'],
+    locationIds: [],
+  },
+]
+
+const itemTypes = [
+  { id: 'tm', name: 'Treadmill', code: 'TM', trackingMode: 'individual' },
+  { id: 'el', name: 'Elliptical', code: 'EL', trackingMode: 'individual' },
+  { id: 'bn', name: 'Bench', code: 'BN', trackingMode: 'individual' },
+  {
+    id: 'db',
+    name: 'Dumbbell',
+    code: 'DB',
+    trackingMode: 'quantity',
+    cats: ['2.5 kg', '5 kg', '7.5 kg', '10 kg', '15 kg', '20 kg'],
+  },
+  {
+    id: 'pl',
+    name: 'Plate',
+    code: 'PL',
+    trackingMode: 'quantity',
+    cats: ['1.25 kg', '2.5 kg', '5 kg', '10 kg', '20 kg'],
+  },
+  {
+    id: 'mr',
+    name: 'Mirror',
+    code: 'MR',
+    trackingMode: 'quantity',
+    cats: ['1.2 m x 2 m', '1.8 m x 2 m'],
+  },
+] as const
+
+// [typeId, name, brand, model, locationId]
+const assets: [string, string, string, string, string][] = [
+  ['tm', 'Treadmill', 'Life Fitness', 'T5', 'b1'],
+  ['tm', 'Treadmill', 'Life Fitness', 'T5', 'b1'],
+  ['tm', 'Treadmill', 'Matrix', 'T50', 'b2'],
+  ['tm', 'Treadmill', 'Matrix', 'T50', 'b3'],
+  ['el', 'Elliptical', 'Precor', 'EFX 225', 'b1'],
+  ['el', 'Elliptical', 'Precor', 'EFX 225', 'b2'],
+  ['bn', 'Adjustable bench', 'Hammer Strength', 'MTS', 'b3'],
+  ['bn', 'Flat bench', 'Hammer Strength', 'HD Elite', 'wh'],
+]
+
+async function main() {
+  if ((await db.doc(`locations/${SCRAP_ID}`).get()).exists) {
+    console.log('Seed data already present; skipping.')
+    return
+  }
+  const batch = db.batch()
+  const locName = Object.fromEntries(locations.map((l) => [l.id, l.name]))
+
+  for (const u of users) {
+    const { uid } = await auth.createUser({
+      email: u.email,
+      password: DEMO_PASSWORD,
+      displayName: u.name,
+    })
+    await auth.setCustomUserClaims(uid, { roles: u.roles, locationIds: u.locationIds })
+    batch.set(db.doc(`users/${uid}`), { ...u, phone: '', active: true, ...audit })
+    for (const l of u.locationIds) {
+      batch.set(
+        db.doc(`locations/${l}`),
+        { managerIds: FieldValue.arrayUnion(uid) },
+        { merge: true },
+      )
+    }
+  }
+
+  for (const l of locations) {
+    batch.set(
+      db.doc(`locations/${l.id}`),
+      { address: '', active: true, ...l, ...audit },
+      { merge: true },
+    )
+  }
+
+  for (const t of itemTypes) {
+    const { cats, ...rest } = { cats: [] as readonly string[], ...t }
+    const inUse = true // every seeded type gets stock or assets below
+    batch.set(db.doc(`itemTypes/${t.id}`), {
+      ...rest,
+      description: '',
+      active: true,
+      inUse,
+      ...audit,
+    })
+    cats.forEach((name, i) => {
+      const catId = `${t.id}-${name.replace(/[^a-z0-9]+/gi, '').toLowerCase()}`
+      batch.set(db.doc(`categories/${catId}`), {
+        itemTypeId: t.id,
+        name,
+        sortOrder: i,
+        active: true,
+        ...audit,
+      })
+      // Some stock at each branch
+      for (const [locId, qty] of [
+        ['b1', 10],
+        ['b2', 6],
+        ['b3', 4],
+      ] as const) {
+        batch.set(db.doc(`stock/${locId}_${catId}`), {
+          locationId: locId,
+          locationName: locName[locId],
+          itemTypeId: t.id,
+          itemTypeName: t.name,
+          categoryId: catId,
+          categoryName: name,
+          quantity: qty,
+          updatedAt: now,
+        })
+        batch.set(db.collection(`categories/${catId}/history`).doc(), {
+          type: 'added',
+          at: now,
+          by: system,
+          locationName: locName[locId],
+          quantity: qty,
+          note: 'Opening stock',
+        })
+      }
+    })
+  }
+
+  const tagCounters: Record<string, number> = {}
+  for (const [typeId, name, brand, model, locationId] of assets) {
+    const t = itemTypes.find((x) => x.id === typeId)!
+    const n = (tagCounters[t.code] = (tagCounters[t.code] ?? 0) + 1)
+    const ref = db.collection('assets').doc()
+    batch.set(ref, {
+      assetTag: `PW-${t.code}-${String(n).padStart(4, '0')}`,
+      itemTypeId: typeId,
+      itemTypeName: t.name,
+      name,
+      brand,
+      model,
+      serialNo: `SN-${1000 + n}`,
+      locationId,
+      locationName: locName[locationId],
+      status: 'in_use',
+      condition: 'Good',
+      purchaseDate: '2025-01-15',
+      purchaseCost: 850000,
+      warrantyEndDate: '2027-01-15',
+      supplierId: null,
+      photos: [],
+      notes: '',
+      ...audit,
+    })
+    batch.set(ref.collection('history').doc(), {
+      type: 'added',
+      at: now,
+      by: system,
+      locationName: locName[locationId],
+    })
+  }
+  for (const [code, value] of Object.entries(tagCounters))
+    batch.set(db.doc(`counters/assetTag-${code}`), { value })
+
+  await batch.commit()
+  console.log(
+    `Seeded. Sign in with any of: ${users.map((u) => u.email).join(', ')} / ${DEMO_PASSWORD}`,
+  )
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

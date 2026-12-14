@@ -1,0 +1,28 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import type { Role } from '@shared/types'
+import { useAuth } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    public?: boolean
+    roles?: Role[] // any of these; super_admin always passes
+  }
+}
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
+    { path: '/', component: () => import('@/views/HomeView.vue') },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuth()
+  await auth.ready
+  if (to.meta.public) return auth.user && to.path === '/login' ? '/' : true
+  if (!auth.user) return { path: '/login', query: { next: to.fullPath } }
+  if (to.meta.roles && !auth.hasRole('super_admin', ...to.meta.roles)) return '/'
+  return true
+})
