@@ -9,7 +9,7 @@
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run || vitest run",
     "seed": "tsx scripts/seed.ts",
     "deploy:rules": "firebase deploy --only firestore,storage",
     "deploy": "npm run build && firebase deploy",

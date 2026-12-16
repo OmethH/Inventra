@@ -166,6 +166,20 @@ service cloud.firestore {
           && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
         allow update, delete: if false;
       }
+
+      // Photos: compressed JPEG data URLs (no Cloud Storage on the free plan). Admins add/remove.
+      match /photos/{pid} {
+        allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
+        allow create: if hasRole('admin')
+          && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'by', 'at'])
+          && request.resource.data.data is string
+          && request.resource.data.data.matches('^data:image/jpeg;base64,.*')
+          && request.resource.data.data.size() <= 210000 // ~150 KB decoded + prefix
+          && request.resource.data.width is int && request.resource.data.height is int
+          && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        allow update: if false;
+        allow delete: if hasRole('admin');
+      }
     }
 
     // Everything else is closed until its Phase 1 step adds rules.

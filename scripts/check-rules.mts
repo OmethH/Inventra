@@ -436,6 +436,34 @@ await check('admin adds history with a forged author', 'deny', () =>
     locationName: 'x',
   }),
 )
+console.log('\nAsset photos')
+const photo = (s: Session, data: string) => ({
+  data,
+  width: 1280,
+  height: 960,
+  by: stamp(s),
+  at: serverTimestamp(),
+})
+const jpeg = (kb: number) => 'data:image/jpeg;base64,' + 'A'.repeat(Math.floor((kb * 1000 * 4) / 3))
+const photos = (s: Session, assetId: string) => collection(s.db, 'assets', assetId, 'photos')
+const photoRef = doc(photos(admin, newId))
+await check('admin adds a 150 KB photo', 'allow', () => setDoc(photoRef, photo(admin, jpeg(150))))
+await check('admin adds a 400 KB photo', 'deny', () =>
+  setDoc(doc(photos(admin, newId)), photo(admin, jpeg(400))),
+)
+await check('admin adds a PNG', 'deny', () =>
+  setDoc(doc(photos(admin, newId)), photo(admin, 'data:image/png;base64,AAAA')),
+)
+await check('manager adds a photo', 'deny', () =>
+  setDoc(doc(photos(manager, newId)), photo(manager, jpeg(10))),
+)
+await check('manager views photos of b1 equipment', 'allow', () => getDocs(photos(manager, newId)))
+await check('manager views photos of b3 equipment', 'deny', () =>
+  getDocs(photos(manager, b3Asset.id)),
+)
+await check('admin replaces a photo in place', 'deny', () => updateDoc(photoRef, { width: 1 }))
+await check('admin deletes a photo', 'allow', () => deleteDoc(photoRef))
+
 // cleanup
 for (const h of (await adminDb().collection(`assets/${newId}/history`).get()).docs)
   await h.ref.delete()

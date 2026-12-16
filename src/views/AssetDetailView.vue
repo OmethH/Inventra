@@ -5,6 +5,7 @@ import { db } from '@/firebase'
 import { useAuth } from '@/stores/auth'
 import type { AssetRow } from '@/composables/useAssets'
 import AssetDialog from '@/components/AssetDialog.vue'
+import AssetPhotos from '@/components/AssetPhotos.vue'
 import { fmtDate, fmtLKR, historyText } from '@/shared/format'
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
@@ -96,6 +97,7 @@ const details = computed(() => {
             </v-table>
             <v-card-text v-if="asset.notes" class="text-body-2">{{ asset.notes }}</v-card-text>
           </v-card>
+          <AssetPhotos :asset-id="asset.id" class="mt-4" />
         </v-col>
         <v-col cols="12" md="7">
           <v-card title="History" variant="outlined">
