@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { isValidCode, locationId } from './locations'
+import { codeToId, isValidCode } from './codes'
 
-describe('location codes', () => {
-  it('normalises to an id', () => expect(locationId(' b4 ')).toBe('b4'))
+describe('codes', () => {
+  it('normalises to an id', () => expect(codeToId(' b4 ')).toBe('b4'))
   it('accepts short alphanumeric codes', () => {
     expect(isValidCode('B12')).toBe(true)
     expect(isValidCode('ho')).toBe(true)
