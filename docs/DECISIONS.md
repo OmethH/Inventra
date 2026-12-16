@@ -27,3 +27,7 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
 16. **Locations are never deleted**, only deactivated, because transfer history refers to them. Scrap (`scrap`, `system: true`) cannot be updated or deleted at all, and no other location may use type `scrap`.
 17. **Managers are assigned on the Users page only.** `locations.managerIds` is derived from user roles + locations in the same batch, so there is one place to edit it.
 18. **Managers load their locations one document at a time** (rules allow `get` on their own locations). A list query cannot be proven against `me().locationIds`, and a manager has only a few locations.
+19. **Item type id = lowercased code**, like locations. The code is immutable because it is part of asset tags (`PW-TM-0001`).
+20. **Tracking-mode lock lives in the rules.** `inUse` starts false, may only go false → true, and once true `trackingMode` cannot change. Admins may set only `inUse` (from the first asset/stock write in Steps 5–6); everything else on a type is super_admin's.
+21. **Item types and categories are edited by super_admin only** (CLAUDE.md roles table); admins can view them. Categories are never deleted, only deactivated or renamed, because stock and history refer to them. Duplicate category names are blocked in the app (rules cannot check uniqueness across docs).
+22. **"New type needs no code change" is proven by `npm run check:rules`**: it creates a Kettlebell type with 8/12/16 kg categories against the live rules, exercises the lock, and cleans up.

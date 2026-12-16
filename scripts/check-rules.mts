@@ -207,6 +207,98 @@ await check('super_admin overwrites an existing location as new', 'deny', () =>
 // Locations cannot be deleted through rules; clean up with the dev service account.
 await adminDb().doc('locations/zzcheck').delete()
 
+console.log('\nItem types and categories')
+const audit = (s: Session) => ({
+  createdBy: stamp(s),
+  createdAt: serverTimestamp(),
+  ...updatedBy(s),
+})
+const kettlebell = (s: Session, extra = {}) => ({
+  name: 'Kettlebell',
+  code: 'ZZKB',
+  trackingMode: 'quantity',
+  description: '',
+  active: true,
+  inUse: false,
+  ...audit(s),
+  ...extra,
+})
+const kb = (s: Session) => doc(s.db, 'itemTypes', 'zzkb')
+await check('everyone active reads item types (technician)', 'allow', () =>
+  getDocs(collection(tech.db, 'itemTypes')),
+)
+await check('everyone active reads categories (manager)', 'allow', () =>
+  getDocs(collection(manager.db, 'categories')),
+)
+await check('signed-out read of item types', 'deny', () => getDocs(collection(anon, 'itemTypes')))
+await check('admin creates an item type', 'deny', () => setDoc(kb(admin), kettlebell(admin)))
+await check('super_admin creates a type already marked in use', 'deny', () =>
+  setDoc(kb(superA), kettlebell(superA, { inUse: true })),
+)
+// The "no code change" proof: a brand-new quantity type with its categories, purely as data.
+await check('super_admin creates Kettlebell type', 'allow', () =>
+  setDoc(kb(superA), kettlebell(superA)),
+)
+const catIds: string[] = []
+for (const [i, name] of ['8 kg', '12 kg', '16 kg'].entries()) {
+  const ref = doc(collection(superA.db, 'categories'))
+  catIds.push(ref.id)
+  await check(`super_admin adds Kettlebell ${name}`, 'allow', () =>
+    setDoc(ref, { itemTypeId: 'zzkb', name, sortOrder: i, active: true, ...audit(superA) }),
+  )
+}
+await check('admin adds a category', 'deny', () =>
+  setDoc(doc(collection(admin.db, 'categories')), {
+    itemTypeId: 'zzkb',
+    name: '20 kg',
+    sortOrder: 3,
+    active: true,
+    ...audit(admin),
+  }),
+)
+await check('super_admin adds a category to an individual type (tm)', 'deny', () =>
+  setDoc(doc(collection(superA.db, 'categories')), {
+    itemTypeId: 'tm',
+    name: 'x',
+    sortOrder: 0,
+    active: true,
+    ...audit(superA),
+  }),
+)
+await check('super_admin moves a category to another type', 'deny', () =>
+  updateDoc(doc(superA.db, 'categories', catIds[0]), { itemTypeId: 'db', ...updatedBy(superA) }),
+)
+await check('super_admin switches unused type to individual', 'allow', () =>
+  updateDoc(kb(superA), { trackingMode: 'individual', ...updatedBy(superA) }),
+)
+await check('super_admin switches it back', 'allow', () =>
+  updateDoc(kb(superA), { trackingMode: 'quantity', ...updatedBy(superA) }),
+)
+await check('admin edits type name', 'deny', () =>
+  updateDoc(kb(admin), { name: 'x', ...updatedBy(admin) }),
+)
+await check('admin marks type in use (first stock)', 'allow', () =>
+  updateDoc(kb(admin), { inUse: true, ...updatedBy(admin) }),
+)
+await check('super_admin changes tracking mode of an in-use type', 'deny', () =>
+  updateDoc(kb(superA), { trackingMode: 'individual', ...updatedBy(superA) }),
+)
+await check('super_admin clears inUse', 'deny', () =>
+  updateDoc(kb(superA), { inUse: false, ...updatedBy(superA) }),
+)
+await check('super_admin renames an in-use type', 'allow', () =>
+  updateDoc(kb(superA), { name: 'Kettlebells', ...updatedBy(superA) }),
+)
+await check('super_admin changes a type code', 'deny', () =>
+  updateDoc(kb(superA), { code: 'KB2', ...updatedBy(superA) }),
+)
+await check('super_admin deletes a type', 'deny', () => deleteDoc(kb(superA)))
+await check('super_admin deletes a category', 'deny', () =>
+  deleteDoc(doc(superA.db, 'categories', catIds[0])),
+)
+for (const id of catIds) await adminDb().doc(`categories/${id}`).delete()
+await adminDb().doc('itemTypes/zzkb').delete()
+
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')
 process.exit(failed ? 1 : 0)

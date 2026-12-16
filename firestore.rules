@@ -67,6 +67,48 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---- item types. Doc id = lowercased code (unique, immutable: it is in asset tags).
+    // trackingMode is locked once inUse; inUse is set by the first asset/stock write and never cleared.
+    function validItemType(d) {
+      return d.keys().hasOnly(['name', 'code', 'trackingMode', 'description', 'active', 'inUse',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.name is string && d.name.size() > 0
+        && d.code is string && d.code.matches('^[A-Z0-9]{1,10}$')
+        && d.trackingMode in ['quantity', 'individual']
+        && d.description is string && d.active is bool && d.inUse is bool;
+    }
+    match /itemTypes/{id} {
+      allow read: if active();
+      allow create: if hasRole('super_admin') && validItemType(request.resource.data)
+        && id == request.resource.data.code.lower() && request.resource.data.inUse == false
+        && createAuditOk();
+      allow update: if validItemType(request.resource.data) && updateAuditOk()
+        && request.resource.data.code == resource.data.code
+        && (resource.data.inUse == false || request.resource.data.trackingMode == resource.data.trackingMode)
+        && (resource.data.inUse == false || request.resource.data.inUse == true)
+        // super_admin edits; admins only mark a type in use when adding its first asset/stock (Steps 5-6)
+        && (hasRole('super_admin')
+            || (hasRole('admin') && changes().hasOnly(['inUse', 'updatedBy', 'updatedAt'])
+                && request.resource.data.inUse == true));
+      allow delete: if false; // deactivate instead
+    }
+
+    // ---- categories (quantity types only)
+    function validCategory(d) {
+      return d.keys().hasOnly(['itemTypeId', 'name', 'sortOrder', 'active',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.itemTypeId is string && d.name is string && d.name.size() > 0
+        && d.sortOrder is int && d.active is bool;
+    }
+    match /categories/{id} {
+      allow read: if active();
+      allow create: if hasRole('super_admin') && validCategory(request.resource.data) && createAuditOk()
+        && get(/databases/$(database)/documents/itemTypes/$(request.resource.data.itemTypeId)).data.trackingMode == 'quantity';
+      allow update: if hasRole('super_admin') && validCategory(request.resource.data) && updateAuditOk()
+        && request.resource.data.itemTypeId == resource.data.itemTypeId;
+      allow delete: if false; // deactivate instead
+    }
+
     // Everything else is closed until its Phase 1 step adds rules.
     match /{document=**} {
       allow read, write: if false;

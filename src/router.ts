@@ -30,6 +30,11 @@ export const router = createRouter({
       props: true,
       meta: { roles: ['admin', 'approver', 'location_manager'] },
     },
+    {
+      path: '/settings/item-types',
+      component: () => import('@/views/ItemTypesView.vue'),
+      meta: { roles: ['admin'] },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

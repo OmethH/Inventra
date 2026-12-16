@@ -12,7 +12,6 @@ export interface LocationForm {
   active: boolean
 }
 
-
 export async function createLocation(form: LocationForm, by: Actor) {
   const code = normaliseCode(form.code)
   const ref = doc(db, 'locations', codeToId(code))
