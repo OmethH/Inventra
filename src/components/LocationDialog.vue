@@ -2,12 +2,8 @@
 import { ref, watch } from 'vue'
 import { useAuth } from '@/stores/auth'
 import type { LocationRow } from '@/stores/locations'
-import {
-  createLocation,
-  isValidCode,
-  updateLocation,
-  type LocationForm,
-} from '@/services/locations'
+import { createLocation, updateLocation, type LocationForm } from '@/services/locations'
+import { isValidCode } from '@/lib/codes'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
 const props = defineProps<{ location: LocationRow | null }>() // null = create

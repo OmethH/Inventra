@@ -6,5 +6,6 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   cacheDir: 'node_modules/.vite-test', // don't share the dev server's dep cache
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  test: { include: ['src/**/*.test.ts'] },
+  // fsModuleCache served stale transformed modules after file changes (describe() → "reading 'config'").
+  test: { include: ['src/**/*.test.ts'], fsModuleCache: false },
 })
