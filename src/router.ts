@@ -20,6 +20,17 @@ export const router = createRouter({
       meta: { roles: ['super_admin'] },
     },
     {
+      path: '/equipment',
+      component: () => import('@/views/EquipmentView.vue'),
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
+    {
+      path: '/equipment/:id',
+      component: () => import('@/views/AssetDetailView.vue'),
+      props: true,
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
+    {
       path: '/locations',
       component: () => import('@/views/LocationsView.vue'),
       meta: { roles: ['admin', 'approver', 'location_manager'] },

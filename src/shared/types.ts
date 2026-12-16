@@ -166,3 +166,14 @@ export const LOCATION_TYPE_LABELS: Record<LocationType, string> = {
   warehouse: 'Warehouse',
   scrap: 'Scrap',
 }
+
+export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
+  in_use: 'In use',
+  under_repair: 'Under repair',
+  in_storage: 'In storage',
+  scrapped: 'Scrapped',
+  sold: 'Sold',
+}
+/** Statuses an admin may set by editing; the others come from repairs (Phase 2) and disposal transfers. */
+export const EDITABLE_STATUSES: AssetStatus[] = ['in_use', 'in_storage']
+export const CONDITIONS = ['New', 'Good', 'Fair', 'Poor'] as const

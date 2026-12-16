@@ -1,0 +1,122 @@
+<script setup lang="ts">
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore'
+import { db } from '@/firebase'
+import { useAuth } from '@/stores/auth'
+import type { AssetRow } from '@/composables/useAssets'
+import AssetDialog from '@/components/AssetDialog.vue'
+import { fmtDate, fmtLKR, historyText } from '@/shared/format'
+import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
+
+const props = defineProps<{ id: string }>()
+const auth = useAuth()
+const asset = ref<AssetRow | null>(null)
+const history = ref<(HistoryEntry & { id: string })[]>([])
+const state = ref<'loading' | 'ok' | 'missing'>('loading')
+const dialog = ref(false)
+let unsubs: Unsubscribe[] = []
+
+watch(
+  () => props.id,
+  (id) => {
+    unsubs.forEach((u) => u())
+    state.value = 'loading'
+    const ref = doc(db, 'assets', id)
+    unsubs = [
+      onSnapshot(
+        ref,
+        (s) => {
+          asset.value = s.exists() ? { id: s.id, ...(s.data() as Asset) } : null
+          state.value = s.exists() ? 'ok' : 'missing'
+        },
+        () => (state.value = 'missing'), // permission denied looks the same as not found
+      ),
+      onSnapshot(
+        query(collection(ref, 'history'), orderBy('at', 'desc')),
+        (s) => (history.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as HistoryEntry) }))),
+        () => (history.value = []),
+      ),
+    ]
+  },
+  { immediate: true },
+)
+onScopeDispose(() => unsubs.forEach((u) => u()))
+
+// History entries written in this session have a pending server timestamp for a moment.
+const settled = computed(() => history.value.filter((h) => h.at))
+const details = computed(() => {
+  const a = asset.value
+  if (!a) return []
+  const date = (d: string | null) => (d ? fmtDate(new Date(d + 'T00:00:00')) : '—')
+  return [
+    ['Type', a.itemTypeName],
+    ['Location', a.locationName],
+    ['Brand / model', [a.brand, a.model].filter(Boolean).join(' ') || '—'],
+    ['Serial number', a.serialNo || '—'],
+    ['Condition', a.condition || '—'],
+    ['Purchase date', date(a.purchaseDate)],
+    ['Purchase cost', a.purchaseCost == null ? '—' : fmtLKR(a.purchaseCost)],
+    ['Warranty ends', date(a.warrantyEndDate)],
+    ['Supplier', a.supplierId || '—'],
+  ]
+})
+</script>
+
+<template>
+  <v-container fluid>
+    <v-btn variant="text" prepend-icon="mdi-arrow-left" to="/equipment" class="mb-2"
+      >Equipment</v-btn
+    >
+    <v-progress-linear v-if="state === 'loading'" indeterminate />
+    <v-alert v-else-if="state === 'missing'" type="info" variant="tonal">
+      Equipment not found, or you do not have access to it.
+    </v-alert>
+
+    <template v-else-if="asset">
+      <div class="d-flex align-start flex-wrap ga-2 mb-4">
+        <div class="mr-auto">
+          <h1 class="text-h5">{{ asset.assetTag }} · {{ asset.name }}</h1>
+          <v-chip size="small" class="mt-1">{{ ASSET_STATUS_LABELS[asset.status] }}</v-chip>
+        </div>
+        <v-btn v-if="auth.hasRole('admin')" prepend-icon="mdi-pencil" @click="dialog = true"
+          >Edit</v-btn
+        >
+      </div>
+
+      <v-row>
+        <v-col cols="12" md="5">
+          <v-card title="Details" variant="outlined">
+            <v-table density="compact">
+              <tbody>
+                <tr v-for="[k, v] in details" :key="k">
+                  <td class="text-medium-emphasis" style="width: 40%">{{ k }}</td>
+                  <td>{{ v }}</td>
+                </tr>
+              </tbody>
+            </v-table>
+            <v-card-text v-if="asset.notes" class="text-body-2">{{ asset.notes }}</v-card-text>
+          </v-card>
+        </v-col>
+        <v-col cols="12" md="7">
+          <v-card title="History" variant="outlined">
+            <v-card-text>
+              <v-timeline v-if="settled.length" side="end" density="compact" align="start">
+                <v-timeline-item
+                  v-for="h in settled"
+                  :key="h.id"
+                  size="x-small"
+                  :dot-color="h.type === 'transfer' ? 'primary' : 'grey'"
+                >
+                  {{ historyText(h) }}
+                </v-timeline-item>
+              </v-timeline>
+              <div v-else class="text-medium-emphasis">No history yet.</div>
+            </v-card-text>
+          </v-card>
+        </v-col>
+      </v-row>
+    </template>
+
+    <AssetDialog v-model="dialog" :asset="asset" />
+  </v-container>
+</template>

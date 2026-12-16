@@ -10,6 +10,9 @@ import { getFirestore as getAdminDb } from 'firebase-admin/firestore'
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth'
 import {
   doc,
+  query,
+  where,
+  runTransaction,
   getDoc,
   getDocs,
   collection,
@@ -298,6 +301,147 @@ await check('super_admin deletes a category', 'deny', () =>
 )
 for (const id of catIds) await adminDb().doc(`categories/${id}`).delete()
 await adminDb().doc('itemTypes/zzkb').delete()
+
+console.log('\nEquipment (assets)')
+const seededAssets = (await adminDb().collection('assets').get()).docs
+const b1Asset = seededAssets.find((d) => d.data().locationId === 'b1')!
+const b3Asset = seededAssets.find((d) => d.data().locationId === 'b3')!
+await check('manager lists assets at own locations', 'allow', () =>
+  getDocs(query(collection(manager.db, 'assets'), where('locationId', 'in', ['b1', 'b2']))),
+)
+await check('manager lists all assets (unconstrained)', 'deny', () =>
+  getDocs(collection(manager.db, 'assets')),
+)
+await check('manager reads asset at b3', 'deny', () =>
+  getDoc(doc(manager.db, 'assets', b3Asset.id)),
+)
+await check('technician lists assets', 'deny', () => getDocs(collection(tech.db, 'assets')))
+await check('approver lists all assets', 'allow', async () =>
+  getDocs(collection((await as('approver')).db, 'assets')),
+)
+await check('manager reads history of b1 asset', 'allow', () =>
+  getDocs(collection(manager.db, 'assets', b1Asset.id, 'history')),
+)
+await check('manager reads history of b3 asset', 'deny', () =>
+  getDocs(collection(manager.db, 'assets', b3Asset.id, 'history')),
+)
+
+// A fresh individual type, not in use yet, so the lock requirement can be tested.
+await setDoc(doc(superA.db, 'itemTypes', 'zzind'), {
+  name: 'Rules machine',
+  code: 'ZZIND',
+  trackingMode: 'individual',
+  description: '',
+  active: true,
+  inUse: false,
+  ...audit(superA),
+})
+const asset = (s: Session, extra = {}) => ({
+  assetTag: 'PW-ZZIND-0001',
+  itemTypeId: 'zzind',
+  itemTypeName: 'Rules machine',
+  name: 'Rules machine',
+  brand: '',
+  model: '',
+  serialNo: '',
+  locationId: 'b1',
+  locationName: 'Branch 1',
+  status: 'in_use',
+  condition: 'New',
+  purchaseDate: null,
+  purchaseCost: 1000,
+  warrantyEndDate: null,
+  supplierId: null,
+  photos: [],
+  notes: '',
+  ...audit(s),
+  ...extra,
+})
+// Mirrors services/assets.ts createAsset.
+const addAsset = (
+  s: Session,
+  opts: { lock?: boolean; extra?: object; withCounter?: boolean } = {},
+) => {
+  const ref = doc(collection(s.db, 'assets'))
+  return runTransaction(s.db, async (tx) => {
+    const counter = doc(s.db, 'counters', 'assetTag-ZZIND')
+    const n = ((await tx.get(counter)).data()?.value ?? 0) + 1
+    if (opts.withCounter !== false) tx.set(counter, { value: n })
+    tx.set(ref, asset(s, { assetTag: `PW-ZZIND-${String(n).padStart(4, '0')}`, ...opts.extra }))
+    tx.set(doc(collection(ref, 'history')), {
+      type: 'added',
+      at: serverTimestamp(),
+      by: stamp(s),
+      locationName: 'Branch 1',
+    })
+    if (opts.lock !== false)
+      tx.update(doc(s.db, 'itemTypes', 'zzind'), { inUse: true, ...updatedBy(s) })
+  }).then(() => ref.id)
+}
+await check('admin adds equipment without locking the type', 'deny', () =>
+  addAsset(admin, { lock: false }),
+)
+await check('manager adds equipment', 'deny', () => addAsset(manager))
+await check('admin adds equipment at Scrap', 'deny', () =>
+  addAsset(admin, { extra: { locationId: 'scrap' } }),
+)
+await check('admin adds equipment with a tag for another type', 'deny', () =>
+  addAsset(admin, { extra: { assetTag: 'PW-TM-9999' } }),
+)
+await check('admin adds equipment of a quantity type', 'deny', () =>
+  addAsset(admin, { extra: { itemTypeId: 'db', assetTag: 'PW-DB-0001' } }),
+)
+await check('admin adds equipment already scrapped', 'deny', () =>
+  addAsset(admin, { extra: { status: 'scrapped' } }),
+)
+let newId = ''
+await check('admin adds equipment (tag + history + lock in one transaction)', 'allow', async () => {
+  newId = await addAsset(admin)
+})
+const a = (s: Session) => doc(s.db, 'assets', newId)
+await check('counter skips a number', 'deny', () =>
+  setDoc(doc(admin.db, 'counters', 'assetTag-ZZIND'), { value: 5 }),
+)
+await check('admin edits equipment details', 'allow', () =>
+  updateDoc(a(admin), { serialNo: 'SN-9', ...updatedBy(admin) }),
+)
+await check('admin moves equipment by editing location', 'deny', () =>
+  updateDoc(a(admin), { locationId: 'b3', locationName: 'Branch 3', ...updatedBy(admin) }),
+)
+await check('admin changes the asset tag', 'deny', () =>
+  updateDoc(a(admin), { assetTag: 'PW-ZZIND-0099', ...updatedBy(admin) }),
+)
+await check('admin sets status in storage', 'allow', () =>
+  updateDoc(a(admin), { status: 'in_storage', ...updatedBy(admin) }),
+)
+await check('admin sets status scrapped by editing', 'deny', () =>
+  updateDoc(a(admin), { status: 'scrapped', ...updatedBy(admin) }),
+)
+await check('manager edits equipment', 'deny', () =>
+  updateDoc(a(manager), { notes: 'x', ...updatedBy(manager) }),
+)
+await check('admin deletes equipment', 'deny', () => deleteDoc(a(admin)))
+const hist = (await getDocs(collection(admin.db, 'assets', newId, 'history'))).docs[0]
+await check('admin edits a history entry', 'deny', () =>
+  updateDoc(doc(admin.db, 'assets', newId, 'history', hist.id), { locationName: 'x' }),
+)
+await check('admin deletes a history entry', 'deny', () =>
+  deleteDoc(doc(admin.db, 'assets', newId, 'history', hist.id)),
+)
+await check('admin adds history with a forged author', 'deny', () =>
+  setDoc(doc(collection(admin.db, 'assets', newId, 'history')), {
+    type: 'added',
+    at: serverTimestamp(),
+    by: { ...stamp(admin), name: 'Kasun?' },
+    locationName: 'x',
+  }),
+)
+// cleanup
+for (const h of (await adminDb().collection(`assets/${newId}/history`).get()).docs)
+  await h.ref.delete()
+await adminDb().doc(`assets/${newId}`).delete()
+await adminDb().doc('counters/assetTag-ZZIND').delete()
+await adminDb().doc('itemTypes/zzind').delete()
 
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')

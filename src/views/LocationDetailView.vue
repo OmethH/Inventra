@@ -5,6 +5,8 @@ import { db } from '@/firebase'
 import { useAuth } from '@/stores/auth'
 import { useLocations } from '@/stores/locations'
 import LocationDialog from '@/components/LocationDialog.vue'
+import EquipmentTable from '@/components/EquipmentTable.vue'
+import AssetDialog from '@/components/AssetDialog.vue'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -13,6 +15,7 @@ const locations = useLocations()
 const location = computed(() => locations.byId[props.id])
 const tab = ref('equipment')
 const dialog = ref(false)
+const assetDialog = ref(false)
 const canEdit = computed(() => auth.hasRole('super_admin') && !location.value?.system)
 
 // Manager names: only admins may read other users' profiles.
@@ -65,8 +68,21 @@ watchEffect(async () => {
         <v-tab value="out">Transfers out</v-tab>
       </v-tabs>
       <v-window v-model="tab" class="pt-4">
-        <!-- Filled in by Phase 1 steps 5 (equipment), 6 (stock) and 7 (transfers). -->
-        <v-window-item value="equipment"><v-empty-state title="No equipment yet" /></v-window-item>
+        <!-- Filled in by Phase 1 steps 6 (stock) and 7 (transfers). -->
+        <v-window-item value="equipment">
+          <EquipmentTable :location-id="id">
+            <template #actions>
+              <v-btn
+                v-if="auth.hasRole('admin') && !location.system"
+                prepend-icon="mdi-plus"
+                class="ml-auto"
+                @click="assetDialog = true"
+              >
+                Add equipment
+              </v-btn>
+            </template>
+          </EquipmentTable>
+        </v-window-item>
         <v-window-item value="stock"><v-empty-state title="No stock items yet" /></v-window-item>
         <v-window-item value="in"><v-empty-state title="No transfers in yet" /></v-window-item>
         <v-window-item value="out"><v-empty-state title="No transfers out yet" /></v-window-item>
@@ -74,5 +90,6 @@ watchEffect(async () => {
     </template>
 
     <LocationDialog v-model="dialog" :location="location ?? null" />
+    <AssetDialog v-model="assetDialog" :asset="null" :location-id="id" />
   </v-container>
 </template>

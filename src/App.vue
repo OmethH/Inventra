@@ -15,6 +15,12 @@ const drawer = ref<boolean | null>(null) // null = Vuetify decides by screen siz
 const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
   { title: 'Home', icon: 'mdi-home', to: '/' },
   {
+    title: 'Equipment',
+    icon: 'mdi-treadmill',
+    to: '/equipment',
+    roles: ['admin', 'approver', 'location_manager'],
+  },
+  {
     title: 'Locations',
     icon: 'mdi-map-marker',
     to: '/locations',

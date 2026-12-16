@@ -109,6 +109,65 @@ service cloud.firestore {
       allow delete: if false; // deactivate instead
     }
 
+    // ---- counters for reference numbers: only ever +1, written inside the transaction that uses the number.
+    match /counters/{id} {
+      allow read: if hasRole('admin');
+      allow create: if hasRole('admin') && request.resource.data.keys().hasOnly(['value'])
+        && request.resource.data.value == 1;
+      allow update: if hasRole('admin') && request.resource.data.keys().hasOnly(['value'])
+        && request.resource.data.value == resource.data.value + 1;
+      allow delete: if false;
+    }
+
+    // ---- assets (individually tracked equipment)
+    function locPath(id) { return /databases/$(database)/documents/locations/$(id); }
+    function typePath(id) { return /databases/$(database)/documents/itemTypes/$(id); }
+    function canSeeLocation(locId) {
+      return hasRole('admin') || hasRole('approver') || (active() && locId in me().locationIds);
+    }
+    function optString(v) { return v == null || v is string; }
+    function validAsset(d) {
+      return d.keys().hasOnly(['assetTag', 'itemTypeId', 'itemTypeName', 'name', 'brand', 'model', 'serialNo',
+                               'locationId', 'locationName', 'status', 'condition', 'purchaseDate',
+                               'purchaseCost', 'warrantyEndDate', 'supplierId', 'photos', 'notes', 'disposal',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.assetTag is string && d.itemTypeId is string && d.itemTypeName is string
+        && d.name is string && d.name.size() > 0
+        && d.brand is string && d.model is string && d.serialNo is string
+        && d.locationId is string && d.locationName is string
+        && d.status in ['in_use', 'under_repair', 'in_storage', 'scrapped', 'sold']
+        && d.condition is string && d.notes is string && d.photos is list
+        && optString(d.purchaseDate) && optString(d.warrantyEndDate) && optString(d.supplierId)
+        && (d.purchaseCost == null || (d.purchaseCost is number && d.purchaseCost >= 0));
+    }
+    match /assets/{id} {
+      allow read: if canSeeLocation(resource.data.locationId);
+      allow create: if hasRole('admin') && validAsset(request.resource.data) && createAuditOk()
+        && request.resource.data.status in ['in_use', 'in_storage']
+        && !('disposal' in request.resource.data)
+        && request.resource.data.locationId != 'scrap' && exists(locPath(request.resource.data.locationId))
+        && get(typePath(request.resource.data.itemTypeId)).data.trackingMode == 'individual'
+        && request.resource.data.assetTag.matches(
+             '^PW-' + get(typePath(request.resource.data.itemTypeId)).data.code + '-[0-9]{4,}$')
+        // the transaction must also lock the type's tracking mode
+        && getAfter(typePath(request.resource.data.itemTypeId)).data.inUse == true;
+      // Edits: descriptive fields only. Location moves by transfer (Step 7); scrapped/sold by disposal.
+      allow update: if hasRole('admin') && validAsset(request.resource.data) && updateAuditOk()
+        && !changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName', 'disposal'])
+        && (request.resource.data.status == resource.data.status
+            || (resource.data.status in ['in_use', 'in_storage']
+                && request.resource.data.status in ['in_use', 'in_storage']));
+      allow delete: if false;
+
+      // Append-only history. Phase 2+ add entry types.
+      match /history/{hid} {
+        allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
+        allow create: if hasRole('admin') && request.resource.data.type in ['added', 'transfer']
+          && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+    }
+
     // Everything else is closed until its Phase 1 step adds rules.
     match /{document=**} {
       allow read, write: if false;

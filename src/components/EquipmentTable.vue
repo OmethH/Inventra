@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import { computed, ref, toRef } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAssets, type AssetRow } from '@/composables/useAssets'
+import { useCatalog } from '@/stores/catalog'
+import { useLocations } from '@/stores/locations'
+import { ASSET_STATUS_LABELS, type AssetStatus } from '@/shared/types'
+
+const props = defineProps<{ locationId?: string }>()
+const router = useRouter()
+const catalog = useCatalog()
+const locations = useLocations()
+const { rows, loading } = useAssets(toRef(props, 'locationId'))
+
+const search = ref('')
+const typeFilter = ref<string[]>([])
+const locationFilter = ref<string[]>([])
+const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage'])
+
+const typeItems = computed(() =>
+  catalog.types
+    .filter((t) => t.trackingMode === 'individual')
+    .map((t) => ({ title: t.name, value: t.id })),
+)
+const locationItems = computed(() => locations.list.map((l) => ({ title: l.name, value: l.id })))
+const statusItems = Object.entries(ASSET_STATUS_LABELS).map(([value, title]) => ({ title, value }))
+
+/** The filtered rows; exported for Step 9 (CSV/Excel of the current view). */
+const filtered = computed(() =>
+  rows.value
+    .filter(
+      (a) =>
+        (!typeFilter.value.length || typeFilter.value.includes(a.itemTypeId)) &&
+        (!locationFilter.value.length || locationFilter.value.includes(a.locationId)) &&
+        (!statusFilter.value.length || statusFilter.value.includes(a.status)),
+    )
+    .sort((a, b) => a.assetTag.localeCompare(b.assetTag)),
+)
+defineExpose({ filtered })
+
+const headers = computed(() => [
+  { title: 'Tag', key: 'assetTag' },
+  { title: 'Type', key: 'itemTypeId' },
+  { title: 'Name', key: 'name' },
+  { title: 'Brand / model', key: 'brand' },
+  { title: 'Serial', key: 'serialNo' },
+  ...(props.locationId ? [] : [{ title: 'Location', key: 'locationName' }]),
+  { title: 'Status', key: 'status' },
+])
+const statusColor: Record<AssetStatus, string> = {
+  in_use: 'success',
+  under_repair: 'warning',
+  in_storage: 'info',
+  scrapped: 'grey',
+  sold: 'grey',
+}
+// Search across what people actually type: tag, name, brand, model, serial.
+const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
+  const a = item?.raw
+  const s = q.toLowerCase()
+  return (
+    !!a &&
+    [a.assetTag, a.name, a.brand, a.model, a.serialNo].some((v) => v?.toLowerCase().includes(s))
+  )
+}
+</script>
+
+<template>
+  <div>
+    <div class="d-flex flex-wrap ga-2 mb-2">
+      <v-text-field
+        v-model="search"
+        prepend-inner-icon="mdi-magnify"
+        placeholder="Search tag, name, brand, serial"
+        density="compact"
+        hide-details
+        style="min-width: 220px; max-width: 320px"
+      />
+      <v-select
+        v-model="typeFilter"
+        :items="typeItems"
+        label="Type"
+        multiple
+        density="compact"
+        hide-details
+        clearable
+        style="min-width: 160px; max-width: 240px"
+      />
+      <v-select
+        v-if="!locationId"
+        v-model="locationFilter"
+        :items="locationItems"
+        label="Location"
+        multiple
+        density="compact"
+        hide-details
+        clearable
+        style="min-width: 160px; max-width: 240px"
+      />
+      <v-select
+        v-model="statusFilter"
+        :items="statusItems"
+        label="Status"
+        multiple
+        density="compact"
+        hide-details
+        clearable
+        style="min-width: 160px; max-width: 280px"
+      />
+      <slot name="actions" />
+    </div>
+    <v-data-table
+      :headers="headers"
+      :items="filtered"
+      :search="search"
+      :custom-filter="searchFilter"
+      :loading="loading"
+      item-value="id"
+      hover
+      @click:row="
+        (_: unknown, { item }: { item: AssetRow }) => router.push(`/equipment/${item.id}`)
+      "
+    >
+      <template #[`item.itemTypeId`]="{ item }">{{
+        catalog.type(item.itemTypeId)?.name ?? item.itemTypeName
+      }}</template>
+      <template #[`item.brand`]="{ item }">{{
+        [item.brand, item.model].filter(Boolean).join(' ')
+      }}</template>
+      <template #[`item.status`]="{ item }">
+        <v-chip :color="statusColor[item.status]" size="small">{{
+          ASSET_STATUS_LABELS[item.status]
+        }}</v-chip>
+      </template>
+      <template #no-data>No equipment matches.</template>
+    </v-data-table>
+  </div>
+</template>

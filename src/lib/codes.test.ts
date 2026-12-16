@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeToId, isValidCode } from './codes'
+import { assetTag, codeToId, isValidCode } from './codes'
 
 describe('codes', () => {
   it('normalises to an id', () => expect(codeToId(' b4 ')).toBe('b4'))
@@ -13,4 +13,9 @@ describe('codes', () => {
     expect(isValidCode('ABCDEFGHIJK')).toBe(false)
     expect(isValidCode('')).toBe(false)
   })
+})
+
+describe('assetTag', () => {
+  it('pads to 4 digits', () => expect(assetTag('TM', 14)).toBe('PW-TM-0014'))
+  it('grows past 9999', () => expect(assetTag('TM', 12345)).toBe('PW-TM-12345'))
 })
