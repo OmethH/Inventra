@@ -665,6 +665,14 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['events', 'updatedBy', 'updatedAt'])
         && request.resource.data.events is map
         && stampedBy(request.resource.data.updatedBy) && request.resource.data.updatedAt == request.time;
+      // settings/general (Phase 4): app-wide switches.
+      allow write: if hasRole('super_admin') && id == 'general'
+        && request.resource.data.keys().hasOnly(['twoStepTransfers', 'approversConfirmStockChecks',
+                                                 'repairReplacePct', 'updatedBy', 'updatedAt'])
+        && request.resource.data.twoStepTransfers is bool
+        && request.resource.data.approversConfirmStockChecks is bool
+        && request.resource.data.repairReplacePct is int && request.resource.data.repairReplacePct > 0
+        && stampedBy(request.resource.data.updatedBy) && request.resource.data.updatedAt == request.time;
     }
 
     // Everything else is closed.

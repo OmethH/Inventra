@@ -64,6 +64,7 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/settings/notifications',
     roles: ['super_admin'],
   },
+  { title: 'Settings', icon: 'mdi-cog', to: '/settings/general', roles: ['super_admin'] },
 ]
 const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))
 const roleLabel = computed(() => (auth.primaryRole ? ROLE_LABELS[auth.primaryRole] : ''))

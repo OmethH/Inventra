@@ -109,3 +109,29 @@ function download(filename: string, blob: Blob) {
 /** `inventra-equipment-2026-12-18` */
 export const exportName = (what: string) =>
   `inventra-${what}-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date())}`
+
+const esc = (v: Cell) =>
+  String(v instanceof Date ? v.toLocaleString('en-GB') : (v ?? '')).replace(
+    /[&<>"]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
+  )
+/** "PDF": a print-ready table in a new tab; the browser's print dialog saves it as PDF.
+ * ponytail: no PDF library; add one (e.g. jsPDF) only if unattended PDF files are needed. */
+export function printTable(title: string, rows: Cell[][]) {
+  const [head = [], ...body] = rows
+  const w = window.open('', '_blank')
+  if (!w) throw new Error('Allow pop-ups for this site to export PDF.')
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font:12px system-ui,sans-serif;margin:16px}h1{font-size:16px;margin:0 0 4px}
+p{color:#555;margin:0 0 12px}table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#f3f3f3}tr{break-inside:avoid}@page{size:A4 landscape;margin:12mm}</style></head><body>
+<h1>Power World: ${esc(title)}</h1><p>Printed ${esc(new Date())}</p><table><thead><tr>${head
+    .map((h) => `<th>${esc(h)}</th>`)
+    .join('')}</tr></thead><tbody>${body
+    .map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`)
+    .join('')}</tbody></table></body></html>`)
+  w.document.close()
+  w.focus()
+  w.print()
+}

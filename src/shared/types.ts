@@ -404,3 +404,13 @@ export interface DisposalRequest extends Audit {
   transferId: string | null
   transferNo: string | null
 }
+
+// ---- Phase 4: app-wide switches (settings/general, super_admin edits)
+export interface GeneralSettings {
+  /** Feature C: transfers wait in transit until the destination confirms receipt. */
+  twoStepTransfers: boolean
+  /** Feature A: approvers may also confirm stock-check differences (admins always can). */
+  approversConfirmStockChecks: boolean
+  /** Feature F: flag a machine once its repair costs pass this % of its purchase cost. */
+  repairReplacePct: number
+}

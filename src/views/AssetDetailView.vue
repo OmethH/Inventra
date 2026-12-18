@@ -71,7 +71,7 @@ const settled = computed(() => history.value.filter((h) => h.at))
 const details = computed(() => {
   const a = asset.value
   if (!a) return []
-  const date = (d: string | null) => (d ? fmtDate(new Date(d + 'T00:00:00')) : '—')
+  const date = (d: string | null) => (d ? fmtDate(new Date(d + 'T12:00:00Z')) : '—')
   return [
     ['Type', a.itemTypeName],
     ['Location', a.locationName],

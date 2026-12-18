@@ -75,3 +75,6 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
 ## Phase 4: extras
 
 57. **Warranty (E) is read-only logic in the app**: a job on a machine whose `warrantyEndDate` is today or later shows a banner with the supplier, and an admin can assign the job to that supplier in one click (an external assignment with `supplierId`). The "warranty ending" report filters equipment by end date in Colombo time.
+58. **App-wide switches live in `settings/general`** (super_admin, **Settings** page): two-step transfers, approvers confirming stock checks, and the repair-or-replace threshold (default 50%).
+59. **Dashboard and reports are computed in the browser** from the same live, role-scoped lists the other pages use, so every number respects what the user may see. ponytail: fine for a few thousand machines and jobs; add pre-aggregated counters if it grows past that.
+60. **"PDF" export is the browser's print dialog** on a print-ready table (Save as PDF), not a PDF library. Excel and CSV are unchanged.

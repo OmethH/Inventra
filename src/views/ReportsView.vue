@@ -5,6 +5,7 @@ import BillsTable from '@/components/BillsTable.vue'
 import DisposalsTable from '@/components/DisposalsTable.vue'
 import ExportMenu from '@/components/ExportMenu.vue'
 import WarrantyReport from '@/components/WarrantyReport.vue'
+import AssetRegisterReport from '@/components/AssetRegisterReport.vue'
 import { fmtLKR } from '@/shared/format'
 
 const tab = ref('spend')
@@ -57,6 +58,7 @@ const exportRows = () => [
       <v-tab value="bills">Bills</v-tab>
       <v-tab value="disposals">Disposals</v-tab>
       <v-tab value="warranty">Warranty ending</v-tab>
+      <v-tab value="register">Asset register</v-tab>
     </v-tabs>
     <v-window v-model="tab" class="mt-4">
       <v-window-item value="spend">
@@ -108,6 +110,7 @@ const exportRows = () => [
       <v-window-item value="bills"><BillsTable /></v-window-item>
       <v-window-item value="disposals"><DisposalsTable /></v-window-item>
       <v-window-item value="warranty"><WarrantyReport /></v-window-item>
+      <v-window-item value="register"><AssetRegisterReport /></v-window-item>
     </v-window>
   </v-container>
 </template>

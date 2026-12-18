@@ -20,7 +20,7 @@ const rowsDue = computed(() => {
     )
     .sort((a, b) => a.warrantyEndDate!.localeCompare(b.warrantyEndDate!))
 })
-const show = (iso: string) => fmtDate(new Date(iso + 'T00:00:00'))
+const show = (iso: string) => fmtDate(new Date(iso + 'T12:00:00Z'))
 const headers = [
   { title: 'Tag', key: 'assetTag' },
   { title: 'Name', key: 'name' },

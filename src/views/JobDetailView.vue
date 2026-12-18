@@ -99,7 +99,7 @@ async function assignToWarrantySupplier() {
       j.status,
       'assigned',
       {
-        note: `Under warranty until ${fmtDate(new Date(a.warrantyEndDate + 'T00:00:00'))}`,
+        note: `Under warranty until ${fmtDate(new Date(a.warrantyEndDate + 'T12:00:00Z'))}`,
         assignedTo: { userId: null, name, company: name },
         supplierId: a.supplierId,
       },
@@ -274,7 +274,7 @@ async function confirmMove() {
         variant="tonal"
         icon="mdi-shield-check"
         class="mb-4"
-        :title="`Under warranty until ${fmtDate(new Date(warranty.warrantyEndDate + 'T00:00:00'))}`"
+        :title="`Under warranty until ${fmtDate(new Date(warranty.warrantyEndDate + 'T12:00:00Z'))}`"
       >
         {{
           warranty.supplierName
