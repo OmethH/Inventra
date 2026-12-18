@@ -7,6 +7,8 @@ import { useLocations } from '@/stores/locations'
 import LocationDialog from '@/components/LocationDialog.vue'
 import EquipmentTable from '@/components/EquipmentTable.vue'
 import AssetDialog from '@/components/AssetDialog.vue'
+import StockTable from '@/components/StockTable.vue'
+import AddStockDialog from '@/components/AddStockDialog.vue'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -16,6 +18,7 @@ const location = computed(() => locations.byId[props.id])
 const tab = ref('equipment')
 const dialog = ref(false)
 const assetDialog = ref(false)
+const stockDialog = ref(false)
 const canEdit = computed(() => auth.hasRole('super_admin') && !location.value?.system)
 
 // Manager names: only admins may read other users' profiles.
@@ -68,7 +71,7 @@ watchEffect(async () => {
         <v-tab value="out">Transfers out</v-tab>
       </v-tabs>
       <v-window v-model="tab" class="pt-4">
-        <!-- Filled in by Phase 1 steps 6 (stock) and 7 (transfers). -->
+        <!-- Filled in by Phase 1 step 7 (transfers). -->
         <v-window-item value="equipment">
           <EquipmentTable :location-id="id">
             <template #actions>
@@ -83,7 +86,20 @@ watchEffect(async () => {
             </template>
           </EquipmentTable>
         </v-window-item>
-        <v-window-item value="stock"><v-empty-state title="No stock items yet" /></v-window-item>
+        <v-window-item value="stock">
+          <StockTable :location-id="id">
+            <template #actions>
+              <v-btn
+                v-if="auth.hasRole('admin') && !location.system"
+                prepend-icon="mdi-plus"
+                class="ml-auto"
+                @click="stockDialog = true"
+              >
+                Add stock
+              </v-btn>
+            </template>
+          </StockTable>
+        </v-window-item>
         <v-window-item value="in"><v-empty-state title="No transfers in yet" /></v-window-item>
         <v-window-item value="out"><v-empty-state title="No transfers out yet" /></v-window-item>
       </v-window>
@@ -91,5 +107,6 @@ watchEffect(async () => {
 
     <LocationDialog v-model="dialog" :location="location ?? null" />
     <AssetDialog v-model="assetDialog" :asset="null" :location-id="id" />
+    <AddStockDialog v-model="stockDialog" :location-id="id" />
   </v-container>
 </template>

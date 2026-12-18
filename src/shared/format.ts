@@ -32,7 +32,16 @@ export function historyText(h: HistoryEntry): string {
   const day = fmtDate(h.at.toDate())
   if (h.type === 'added') {
     const qty = h.quantity ? `${h.quantity} added` : 'Added to system'
-    return `${day}: ${qty} at ${h.locationName} by ${h.by.name}.${h.note ? ' ' + h.note : ''}`
+    const p = h.purchase
+    const bought = [
+      p?.supplier && `Purchased from ${p.supplier}`,
+      p?.cost != null && `Cost ${fmtLKR(p.cost)}`,
+    ]
+      .filter(Boolean)
+      .join('. ')
+    return [`${day}: ${qty} at ${h.locationName} by ${h.by.name}.`, bought && bought + '.', h.note]
+      .filter(Boolean)
+      .join(' ')
   }
   const route = `from ${h.fromLocationName} to ${h.toLocationName} by ${h.by.name}. Ref ${h.transferNo}`
   return h.quantity

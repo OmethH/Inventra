@@ -471,6 +471,125 @@ await adminDb().doc(`assets/${newId}`).delete()
 await adminDb().doc('counters/assetTag-ZZIND').delete()
 await adminDb().doc('itemTypes/zzind').delete()
 
+console.log('\nStock and category history')
+await check('manager lists stock at own locations', 'allow', () =>
+  getDocs(query(collection(manager.db, 'stock'), where('locationId', 'in', ['b1', 'b2']))),
+)
+await check('manager lists all stock (unconstrained)', 'deny', () =>
+  getDocs(collection(manager.db, 'stock')),
+)
+await check('technician lists stock', 'deny', () =>
+  getDocs(query(collection(tech.db, 'stock'), where('locationId', 'in', ['b1']))),
+)
+const dbCat = (
+  await adminDb().collection('categories').where('itemTypeId', '==', 'db').limit(1).get()
+).docs[0]
+const catHist = (s: Session) => collection(s.db, 'categories', dbCat.id, 'history')
+await check('manager reads category history for own locations', 'allow', () =>
+  getDocs(query(catHist(manager), where('locationIds', 'array-contains-any', ['b1', 'b2']))),
+)
+await check('manager reads category history for b3', 'deny', () =>
+  getDocs(query(catHist(manager), where('locationIds', 'array-contains-any', ['b3']))),
+)
+await check('manager reads all category history (unconstrained)', 'deny', () =>
+  getDocs(catHist(manager)),
+)
+await check('admin reads all category history', 'allow', () => getDocs(catHist(admin)))
+
+// A fresh quantity type + category, not in use yet.
+await setDoc(doc(superA.db, 'itemTypes', 'zzq'), {
+  name: 'Rules weight',
+  code: 'ZZQ',
+  trackingMode: 'quantity',
+  description: '',
+  active: true,
+  inUse: false,
+  ...audit(superA),
+})
+const zzCat = doc(collection(superA.db, 'categories'))
+await setDoc(zzCat, {
+  itemTypeId: 'zzq',
+  name: '5 kg',
+  sortOrder: 0,
+  active: true,
+  ...audit(superA),
+})
+const stockDoc = (s: Session, loc: string, qty: number, extra = {}) => ({
+  locationId: loc,
+  locationName: loc,
+  itemTypeId: 'zzq',
+  itemTypeName: 'Rules weight',
+  categoryId: zzCat.id,
+  categoryName: '5 kg',
+  quantity: qty,
+  updatedBy: stamp(s),
+  updatedAt: serverTimestamp(),
+  ...extra,
+})
+// Mirrors services/stock.ts addStock.
+const addStockTx = (
+  s: Session,
+  loc: string,
+  qty: number,
+  opts: { lock?: boolean; id?: string; extra?: object; hist?: object } = {},
+) =>
+  runTransaction(s.db, async (tx) => {
+    const ref = doc(s.db, 'stock', opts.id ?? `${loc}_${zzCat.id}`)
+    const cur = (await tx.get(ref)).data()?.quantity ?? 0
+    tx.set(ref, stockDoc(s, loc, cur + qty, opts.extra))
+    tx.set(doc(collection(s.db, 'categories', zzCat.id, 'history')), {
+      type: 'added',
+      at: serverTimestamp(),
+      by: stamp(s),
+      locationName: loc,
+      locationIds: [loc],
+      quantity: qty,
+      ...opts.hist,
+    })
+    if (opts.lock !== false)
+      tx.update(doc(s.db, 'itemTypes', 'zzq'), { inUse: true, ...updatedBy(s) })
+  })
+await check('admin adds stock without locking the type', 'deny', () =>
+  addStockTx(admin, 'b1', 5, { lock: false }),
+)
+await check('manager adds stock', 'deny', () => addStockTx(manager, 'b1', 5))
+await check('admin adds stock at Scrap', 'deny', () => addStockTx(admin, 'scrap', 5))
+await check('admin adds stock under a mismatched doc id', 'deny', () =>
+  addStockTx(admin, 'b1', 5, { id: 'b2_x' }),
+)
+await check('admin adds stock claiming another type', 'deny', () =>
+  addStockTx(admin, 'b1', 5, { extra: { itemTypeId: 'db' } }),
+)
+await check('admin adds history without locations', 'deny', () =>
+  addStockTx(admin, 'b1', 5, { hist: { locationIds: [] } }),
+)
+await check('admin adds 0 stock', 'deny', () => addStockTx(admin, 'b1', 0))
+await check('admin adds 5 stock (stock + history + lock)', 'allow', () =>
+  addStockTx(admin, 'b1', 5),
+)
+await check('admin adds 3 more to existing stock', 'allow', () => addStockTx(admin, 'b1', 3))
+const zzStock = (s: Session) => doc(s.db, 'stock', `b1_${zzCat.id}`)
+await check('admin lowers stock directly', 'deny', () =>
+  updateDoc(zzStock(admin), { quantity: 2, updatedBy: stamp(admin), updatedAt: serverTimestamp() }),
+)
+await check('admin sets negative stock', 'deny', () =>
+  updateDoc(zzStock(admin), {
+    quantity: -1,
+    updatedBy: stamp(admin),
+    updatedAt: serverTimestamp(),
+  }),
+)
+await check('admin deletes stock', 'deny', () => deleteDoc(zzStock(admin)))
+const zzHist = (await getDocs(collection(admin.db, 'categories', zzCat.id, 'history'))).docs[0]
+await check('admin edits category history', 'deny', () => updateDoc(zzHist.ref, { quantity: 99 }))
+await check('admin deletes category history', 'deny', () => deleteDoc(zzHist.ref))
+// cleanup
+for (const h of (await adminDb().collection(`categories/${zzCat.id}/history`).get()).docs)
+  await h.ref.delete()
+await adminDb().doc(`stock/b1_${zzCat.id}`).delete()
+await adminDb().doc(`categories/${zzCat.id}`).delete()
+await adminDb().doc('itemTypes/zzq').delete()
+
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')
 process.exit(failed ? 1 : 0)

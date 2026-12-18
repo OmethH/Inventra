@@ -53,3 +53,31 @@ describe('format', () => {
     )
   })
 })
+
+describe('added history', () => {
+  it('describes opening stock with note', () => {
+    expect(
+      historyText({
+        type: 'added',
+        at,
+        by,
+        locationName: 'Branch 1',
+        quantity: 10,
+        note: 'Opening stock',
+      }),
+    ).toBe('11 Dec 2026: 10 added at Branch 1 by Kasun. Opening stock')
+  })
+  it('includes purchase details when given', () => {
+    const purchase = { date: '2026-12-10', cost: 54000, supplier: 'ABC Fitness' }
+    expect(
+      historyText({ type: 'added', at, by, locationName: 'Branch 1', quantity: 6, purchase }),
+    ).toBe(
+      '11 Dec 2026: 6 added at Branch 1 by Kasun. Purchased from ABC Fitness. Cost LKR 54,000.',
+    )
+  })
+  it('describes a new asset', () => {
+    expect(historyText({ type: 'added', at, by, locationName: 'Branch 1' })).toBe(
+      '11 Dec 2026: Added to system at Branch 1 by Kasun.',
+    )
+  })
+})

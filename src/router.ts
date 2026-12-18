@@ -31,6 +31,17 @@ export const router = createRouter({
       meta: { roles: ['admin', 'approver', 'location_manager'] },
     },
     {
+      path: '/stock',
+      component: () => import('@/views/StockView.vue'),
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
+    {
+      path: '/stock/categories/:id',
+      component: () => import('@/views/CategoryDetailView.vue'),
+      props: true,
+      meta: { roles: ['admin', 'approver', 'location_manager'] },
+    },
+    {
       path: '/locations',
       component: () => import('@/views/LocationsView.vue'),
       meta: { roles: ['admin', 'approver', 'location_manager'] },

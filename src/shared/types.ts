@@ -93,6 +93,7 @@ export interface Stock {
   categoryId: string
   categoryName: string
   quantity: number
+  updatedBy?: Actor // absent only on seeded opening stock
   updatedAt: Ts
 }
 
@@ -135,11 +136,19 @@ export interface Transfer {
 }
 
 // History lives in assets/{id}/history and categories/{id}/history. Append-only.
+export interface Purchase {
+  date: string | null // YYYY-MM-DD
+  cost: number | null // LKR, total for the quantity
+  supplier: string | null // free text until Phase 3
+}
+
 export type HistoryEntry = {
   at: Ts
   by: Actor
+  /** Category history only: locations the entry touches, so managers see entries for their branches. */
+  locationIds?: string[]
 } & (
-  | { type: 'added'; locationName: string; quantity?: number; note?: string }
+  | { type: 'added'; locationName: string; quantity?: number; note?: string; purchase?: Purchase }
   | {
       type: 'transfer'
       transferId: string

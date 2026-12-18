@@ -179,6 +179,7 @@ async function main() {
           categoryId: catId,
           categoryName: name,
           quantity: qty,
+          updatedBy: system,
           updatedAt: now,
         })
         batch.set(db.collection(`categories/${catId}/history`).doc(), {
@@ -186,6 +187,7 @@ async function main() {
           at: now,
           by: system,
           locationName: locName[locId],
+          locationIds: [locId],
           quantity: qty,
           note: 'Opening stock',
         })

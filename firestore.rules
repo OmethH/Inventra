@@ -107,6 +107,47 @@ service cloud.firestore {
       allow update: if hasRole('super_admin') && validCategory(request.resource.data) && updateAuditOk()
         && request.resource.data.itemTypeId == resource.data.itemTypeId;
       allow delete: if false; // deactivate instead
+
+      // Append-only history across all locations. Each entry lists the locations it touches,
+      // so a manager sees (and must query with array-contains-any) only their own branches' entries.
+      match /history/{hid} {
+        allow read: if hasRole('admin') || hasRole('approver')
+          || (active() && resource.data.locationIds.hasAny(me().locationIds));
+        allow create: if hasRole('admin') && request.resource.data.type in ['added', 'transfer']
+          && stampedBy(request.resource.data.by) && request.resource.data.at == request.time
+          && request.resource.data.locationIds is list && request.resource.data.locationIds.size() > 0
+          && request.resource.data.quantity is int && request.resource.data.quantity > 0;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- stock: one doc per location+category. Step 6 only lets quantity go up (adding stock);
+    // Step 7 adds transfers, which move quantity between docs in one transaction.
+    function catPath(id) { return /databases/$(database)/documents/categories/$(id); }
+    function validStock(d, id) {
+      return d.keys().hasOnly(['locationId', 'locationName', 'itemTypeId', 'itemTypeName', 'categoryId',
+                               'categoryName', 'quantity', 'updatedBy', 'updatedAt'])
+        && d.locationId is string && d.locationName is string && d.itemTypeId is string
+        && d.itemTypeName is string && d.categoryId is string && d.categoryName is string
+        && d.quantity is int && d.quantity >= 0
+        && id == d.locationId + '_' + d.categoryId
+        && stampedBy(d.updatedBy) && d.updatedAt == request.time;
+    }
+    function stockAddOk(d) {
+      return hasRole('admin') && d.locationId != 'scrap' && exists(locPath(d.locationId))
+        && get(catPath(d.categoryId)).data.itemTypeId == d.itemTypeId
+        && get(typePath(d.itemTypeId)).data.trackingMode == 'quantity'
+        && getAfter(typePath(d.itemTypeId)).data.inUse == true;
+    }
+    match /stock/{id} {
+      allow read: if canSeeLocation(resource.data.locationId);
+      allow create: if validStock(request.resource.data, id) && stockAddOk(request.resource.data)
+        && request.resource.data.quantity > 0;
+      allow update: if validStock(request.resource.data, id) && stockAddOk(request.resource.data)
+        && request.resource.data.quantity > resource.data.quantity
+        && request.resource.data.locationId == resource.data.locationId
+        && request.resource.data.categoryId == resource.data.categoryId;
+      allow delete: if false;
     }
 
     // ---- counters for reference numbers: only ever +1, written inside the transaction that uses the number.
