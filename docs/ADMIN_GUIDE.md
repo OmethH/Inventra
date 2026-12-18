@@ -7,7 +7,7 @@ For the people who run Inventra day to day: super admins and admins. Each sectio
 Only a **super admin** can add or change item types. Admins can view them under **Item types**.
 
 1. Go to **Item types → Add item type**.
-2. Enter a name (e.g. *Kettlebell*) and a short **code** (e.g. `KB`).
+2. Enter a name (e.g. _Kettlebell_) and a short **code** (e.g. `KB`).
    - The code can't be changed later.
    - For individually tracked types, the code is part of every asset tag, e.g. `PW-KB-0001`.
 3. Choose the **tracking mode**:
@@ -15,6 +15,7 @@ Only a **super admin** can add or change item types. Admins can view them under 
    - **Individual**: one record per machine, with its own history, photos and repairs.
 
    Choose carefully. The mode locks as soon as any stock or equipment of the type exists.
+
 4. For a quantity type, add its **categories** in the same dialog, e.g. `8 kg`, `12 kg`, `16 kg`.
    - Use the arrows to set the order.
    - A category that's no longer bought can be made **inactive**. Its history stays.
@@ -50,7 +51,7 @@ A stock check is a blind count: the counter doesn't see the expected numbers, so
 3. **Submit for review.**
 4. An admin opens the check and sees each difference. An approver can do this too, if that's switched on in **Settings**. Then either:
    - **Send back for recount** with a note, or
-   - **Confirm adjustments**. This sets the stock to what was counted and writes an adjustment entry into each category's or machine's history, with the check number and your note. Machines not found are marked **Missing**. If one turns up later, edit it back to *In use*.
+   - **Confirm adjustments**. This sets the stock to what was counted and writes an adjustment entry into each category's or machine's history, with the check number and your note. Machines not found are marked **Missing**. If one turns up later, edit it back to _In use_.
 
 Nothing is changed until the check is confirmed. A cancelled check changes nothing.
 
@@ -62,7 +63,7 @@ The approver (e.g. the finance manager) sees a badge on **Approvals** when somet
   - The approver opens it, checks the attached file, and chooses **Approve** or **Reject**, with a note.
   - The decision is recorded with the approver's own name and designation from their profile, never typed in.
 - **Disposals.** Scrapping or selling equipment starts as a transfer to **Scrap (dispose)**. That creates a disposal request instead of moving anything.
-  - The approver approves it, and only then do the items move to Scrap, marked *Scrapped* or *Sold* (with buyer and amount).
+  - The approver approves it, and only then do the items move to Scrap, marked _Scrapped_ or _Sold_ (with buyer and amount).
   - A rejected request leaves the items where they were.
 
 ## Two-step transfers (optional)
@@ -73,7 +74,7 @@ The approver (e.g. the finance manager) sees a badge on **Approvals** when somet
 - **On:** transfers to a branch arrive **In transit**.
   1. The destination's manager opens the transfer and presses **Receive**.
   2. They enter what actually arrived. Any shortfall needs a note.
-  3. Stock is counted at the destination only once received, and missing machines are marked *Missing*.
+  3. Stock is counted at the destination only once received, and missing machines are marked _Missing_.
 
 Turning the setting off doesn't strand transfers already in transit: they can still be received.
 
@@ -130,6 +131,7 @@ To restore:
    openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:'<BACKUP_PASSPHRASE>' -in backup.json.enc -out backup.json
    ```
 3. With the target project's service-account key in `GOOGLE_APPLICATION_CREDENTIALS`, run:
+
    ```
    npx tsx scripts/restore.ts backup.json <project-id>
    ```
