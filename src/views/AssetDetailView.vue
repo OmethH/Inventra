@@ -6,6 +6,7 @@ import { useAuth } from '@/stores/auth'
 import type { AssetRow } from '@/composables/useAssets'
 import AssetDialog from '@/components/AssetDialog.vue'
 import AssetPhotos from '@/components/AssetPhotos.vue'
+import TransferDialog from '@/components/TransferDialog.vue'
 import { fmtDate, fmtLKR, historyText } from '@/shared/format'
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
@@ -15,6 +16,7 @@ const asset = ref<AssetRow | null>(null)
 const history = ref<(HistoryEntry & { id: string })[]>([])
 const state = ref<'loading' | 'ok' | 'missing'>('loading')
 const dialog = ref(false)
+const transferDialog = ref(false)
 let unsubs: Unsubscribe[] = []
 
 watch(
@@ -79,9 +81,16 @@ const details = computed(() => {
           <h1 class="text-h5">{{ asset.assetTag }} · {{ asset.name }}</h1>
           <v-chip size="small" class="mt-1">{{ ASSET_STATUS_LABELS[asset.status] }}</v-chip>
         </div>
-        <v-btn v-if="auth.hasRole('admin')" prepend-icon="mdi-pencil" @click="dialog = true"
-          >Edit</v-btn
-        >
+        <div v-if="auth.hasRole('admin')" class="d-flex ga-2">
+          <v-btn
+            v-if="asset.status !== 'scrapped' && asset.status !== 'sold'"
+            prepend-icon="mdi-swap-horizontal"
+            @click="transferDialog = true"
+          >
+            Transfer
+          </v-btn>
+          <v-btn prepend-icon="mdi-pencil" @click="dialog = true">Edit</v-btn>
+        </div>
       </div>
 
       <v-row>
@@ -120,5 +129,11 @@ const details = computed(() => {
     </template>
 
     <AssetDialog v-model="dialog" :asset="asset" />
+    <TransferDialog
+      v-if="asset"
+      v-model="transferDialog"
+      :from-id="asset.locationId"
+      :asset-id="asset.id"
+    />
   </v-container>
 </template>

@@ -101,12 +101,7 @@ async function save() {
     <v-card title="Add stock">
       <v-card-text>
         <v-form ref="formRef" @submit.prevent="save">
-          <v-select
-            v-model="locSel"
-            :items="locationItems"
-            label="Location"
-            :rules="[required]"
-          />
+          <v-select v-model="locSel" :items="locationItems" label="Location" :rules="[required]" />
           <v-row dense>
             <v-col cols="12" sm="6">
               <v-select v-model="typeId" :items="typeItems" label="Type" :rules="[required]" />

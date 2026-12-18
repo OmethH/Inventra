@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useAuth } from '@/stores/auth'
+import { useLocations } from '@/stores/locations'
+import { useCatalog } from '@/stores/catalog'
+import { useTransfers, type TransferRow } from '@/composables/useTransfers'
+import TransferDialog from '@/components/TransferDialog.vue'
+import TransferDetailDialog from '@/components/TransferDetailDialog.vue'
+import { fmtDate, linesSummary } from '@/shared/format'
+
+const auth = useAuth()
+const locations = useLocations()
+const catalog = useCatalog()
+const { rows, loading } = useTransfers(ref(undefined))
+
+const dateFrom = ref<string | null>(null)
+const dateTo = ref<string | null>(null)
+const locationFilter = ref<string | null>(null)
+const typeFilter = ref<string | null>(null)
+const userFilter = ref<string | null>(null)
+const search = ref('')
+
+// Dates are compared as Colombo calendar days (YYYY-MM-DD).
+const day = (t: TransferRow) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(t.date.toDate())
+const filtered = computed(() =>
+  rows.value.filter(
+    (t) =>
+      (!dateFrom.value || day(t) >= dateFrom.value) &&
+      (!dateTo.value || day(t) <= dateTo.value) &&
+      (!locationFilter.value || t.locationIds.includes(locationFilter.value)) &&
+      (!typeFilter.value || t.itemTypeIds.includes(typeFilter.value)) &&
+      (!userFilter.value || t.createdBy.id === userFilter.value),
+  ),
+)
+defineExpose({ filtered })
+const users = computed(() => {
+  const seen = new Map(rows.value.map((t) => [t.createdBy.id, t.createdBy.name]))
+  return [...seen].map(([value, title]) => ({ title, value }))
+})
+const headers = [
+  { title: 'No', key: 'transferNo' },
+  { title: 'Date', key: 'date' },
+  { title: 'Item(s)', key: 'lines', sortable: false },
+  { title: 'Qty', key: 'totalQty', align: 'end' as const },
+  { title: 'From', key: 'fromLocationName' },
+  { title: 'To', key: 'toLocationName' },
+  { title: 'By', key: 'createdBy.name' },
+  { title: 'Status', key: 'status' },
+]
+
+const newDialog = ref(false)
+const detailDialog = ref(false)
+const selectedId = ref<string | null>(null)
+const selected = computed(() => rows.value.find((t) => t.id === selectedId.value) ?? null)
+function show(id: string) {
+  selectedId.value = id
+  detailDialog.value = true
+}
+</script>
+
+<template>
+  <v-container fluid>
+    <div class="d-flex align-center mb-4">
+      <h1 class="text-h5 mr-auto">Transfers</h1>
+      <v-btn
+        v-if="auth.hasRole('admin')"
+        color="primary"
+        prepend-icon="mdi-swap-horizontal"
+        @click="newDialog = true"
+      >
+        New transfer
+      </v-btn>
+    </div>
+    <div class="d-flex flex-wrap ga-2 mb-2">
+      <v-text-field
+        v-model="search"
+        prepend-inner-icon="mdi-magnify"
+        placeholder="Search"
+        density="compact"
+        hide-details
+        style="max-width: 220px"
+      />
+      <v-text-field
+        v-model="dateFrom"
+        type="date"
+        label="From date"
+        density="compact"
+        hide-details
+        style="max-width: 170px"
+      />
+      <v-text-field
+        v-model="dateTo"
+        type="date"
+        label="To date"
+        density="compact"
+        hide-details
+        style="max-width: 170px"
+      />
+      <v-select
+        v-model="locationFilter"
+        :items="locations.list.map((l) => ({ title: l.name, value: l.id }))"
+        label="Location"
+        clearable
+        density="compact"
+        hide-details
+        style="max-width: 200px"
+      />
+      <v-select
+        v-model="typeFilter"
+        :items="catalog.types.map((t) => ({ title: t.name, value: t.id }))"
+        label="Item type"
+        clearable
+        density="compact"
+        hide-details
+        style="max-width: 200px"
+      />
+      <v-select
+        v-model="userFilter"
+        :items="users"
+        label="User"
+        clearable
+        density="compact"
+        hide-details
+        style="max-width: 200px"
+      />
+    </div>
+    <v-data-table
+      :headers="headers"
+      :items="filtered"
+      :search="search"
+      :loading="loading"
+      item-value="id"
+      hover
+      @click:row="(_: unknown, { item }: { item: TransferRow }) => show(item.id)"
+    >
+      <template #[`item.date`]="{ item }">{{ fmtDate(item.date.toDate()) }}</template>
+      <template #[`item.lines`]="{ item }">{{ linesSummary(item.lines) }}</template>
+      <template #[`item.status`]="{ item }">
+        <v-chip v-if="item.reversedBy" size="small" color="grey">Reversed</v-chip>
+        <v-chip v-else-if="item.reversalOf" size="small" color="info">Reversal</v-chip>
+        <v-chip v-else-if="item.disposal" size="small" color="warning">
+          {{ item.disposal.outcome === 'sold' ? 'Sold' : 'Scrapped' }}
+        </v-chip>
+        <v-chip v-else size="small" color="success">Completed</v-chip>
+      </template>
+      <template #no-data>No transfers match.</template>
+    </v-data-table>
+
+    <TransferDialog v-model="newDialog" @done="(r) => show(r.id)" />
+    <TransferDetailDialog v-model="detailDialog" :transfer="selected" @open="show" />
+  </v-container>
+</template>

@@ -121,12 +121,12 @@ service cloud.firestore {
       }
     }
 
-    // ---- stock: one doc per location+category. Step 6 only lets quantity go up (adding stock);
-    // Step 7 adds transfers, which move quantity between docs in one transaction.
+    // ---- stock: one doc per location+category. Quantity goes up by "add stock", and moves between
+    // docs only through a transfer created in the same transaction, by exactly the transfer's amount.
     function catPath(id) { return /databases/$(database)/documents/categories/$(id); }
     function validStock(d, id) {
       return d.keys().hasOnly(['locationId', 'locationName', 'itemTypeId', 'itemTypeName', 'categoryId',
-                               'categoryName', 'quantity', 'updatedBy', 'updatedAt'])
+                               'categoryName', 'quantity', 'lastTransferId', 'updatedBy', 'updatedAt'])
         && d.locationId is string && d.locationName is string && d.itemTypeId is string
         && d.itemTypeName is string && d.categoryId is string && d.categoryName is string
         && d.quantity is int && d.quantity >= 0
@@ -139,14 +139,33 @@ service cloud.firestore {
         && get(typePath(d.itemTypeId)).data.trackingMode == 'quantity'
         && getAfter(typePath(d.itemTypeId)).data.inUse == true;
     }
+    // The transfer this write belongs to: it must be created in this same transaction.
+    function newTransfer(tid) { return !exists(transferPath(tid)) && existsAfter(transferPath(tid)); }
+    function stockMovedIn(d, oldQty) {
+      let t = getAfter(transferPath(d.lastTransferId)).data;
+      return hasRole('admin') && newTransfer(d.lastTransferId)
+        && t.toLocationId == d.locationId && t.toLocationName == d.locationName
+        && d.categoryId in t.stockQty && d.quantity == oldQty + t.stockQty[d.categoryId];
+    }
+    function stockMovedOut(d, oldQty) {
+      let t = getAfter(transferPath(d.lastTransferId)).data;
+      return hasRole('admin') && newTransfer(d.lastTransferId)
+        && t.fromLocationId == d.locationId
+        && d.categoryId in t.stockQty && d.quantity == oldQty - t.stockQty[d.categoryId];
+    }
     match /stock/{id} {
       allow read: if canSeeLocation(resource.data.locationId);
-      allow create: if validStock(request.resource.data, id) && stockAddOk(request.resource.data)
-        && request.resource.data.quantity > 0;
-      allow update: if validStock(request.resource.data, id) && stockAddOk(request.resource.data)
-        && request.resource.data.quantity > resource.data.quantity
+      allow create: if validStock(request.resource.data, id) && request.resource.data.quantity > 0
+        && ((stockAddOk(request.resource.data) && !('lastTransferId' in request.resource.data))
+            || stockMovedIn(request.resource.data, 0));
+      allow update: if validStock(request.resource.data, id)
         && request.resource.data.locationId == resource.data.locationId
-        && request.resource.data.categoryId == resource.data.categoryId;
+        && request.resource.data.categoryId == resource.data.categoryId
+        && request.resource.data.itemTypeId == resource.data.itemTypeId
+        && ((stockAddOk(request.resource.data) && !changes().hasAny(['lastTransferId'])
+             && request.resource.data.quantity > resource.data.quantity)
+            || stockMovedIn(request.resource.data, resource.data.quantity)
+            || stockMovedOut(request.resource.data, resource.data.quantity));
       allow delete: if false;
     }
 
@@ -171,7 +190,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['assetTag', 'itemTypeId', 'itemTypeName', 'name', 'brand', 'model', 'serialNo',
                                'locationId', 'locationName', 'status', 'condition', 'purchaseDate',
                                'purchaseCost', 'warrantyEndDate', 'supplierId', 'photos', 'notes', 'disposal',
-                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+                               'lastTransferId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && d.assetTag is string && d.itemTypeId is string && d.itemTypeName is string
         && d.name is string && d.name.size() > 0
         && d.brand is string && d.model is string && d.serialNo is string
@@ -181,23 +200,38 @@ service cloud.firestore {
         && optString(d.purchaseDate) && optString(d.warrantyEndDate) && optString(d.supplierId)
         && (d.purchaseCost == null || (d.purchaseCost is number && d.purchaseCost >= 0));
     }
+    function assetMoved(id, n, o) {
+      let t = getAfter(transferPath(n.lastTransferId)).data;
+      let disposed = o.status in ['scrapped', 'sold'];
+      return changes().hasOnly(['locationId', 'locationName', 'status', 'disposal', 'lastTransferId',
+                                'updatedBy', 'updatedAt'])
+        && newTransfer(n.lastTransferId) && id in t.assetIds
+        && t.fromLocationId == o.locationId && t.toLocationId == n.locationId
+        && t.toLocationName == n.locationName
+        && ((n.locationId == 'scrap' && n.status == t.disposal.outcome && n.disposal == t.disposal)
+            || (n.locationId != 'scrap' && !('disposal' in n)
+                && ((disposed && n.status == 'in_use') || (!disposed && n.status == o.status))));
+    }
     match /assets/{id} {
       allow read: if canSeeLocation(resource.data.locationId);
       allow create: if hasRole('admin') && validAsset(request.resource.data) && createAuditOk()
         && request.resource.data.status in ['in_use', 'in_storage']
-        && !('disposal' in request.resource.data)
+        && !('disposal' in request.resource.data) && !('lastTransferId' in request.resource.data)
         && request.resource.data.locationId != 'scrap' && exists(locPath(request.resource.data.locationId))
         && get(typePath(request.resource.data.itemTypeId)).data.trackingMode == 'individual'
         && request.resource.data.assetTag.matches(
              '^PW-' + get(typePath(request.resource.data.itemTypeId)).data.code + '-[0-9]{4,}$')
         // the transaction must also lock the type's tracking mode
         && getAfter(typePath(request.resource.data.itemTypeId)).data.inUse == true;
-      // Edits: descriptive fields only. Location moves by transfer (Step 7); scrapped/sold by disposal.
+      // Edits: descriptive fields only; status only in_use <-> in_storage.
+      // Moves: only through a transfer created in the same transaction that lists this asset.
       allow update: if hasRole('admin') && validAsset(request.resource.data) && updateAuditOk()
-        && !changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName', 'disposal'])
-        && (request.resource.data.status == resource.data.status
-            || (resource.data.status in ['in_use', 'in_storage']
-                && request.resource.data.status in ['in_use', 'in_storage']));
+        && ((!changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName',
+                                'disposal', 'lastTransferId'])
+             && (request.resource.data.status == resource.data.status
+                 || (resource.data.status in ['in_use', 'in_storage']
+                     && request.resource.data.status in ['in_use', 'in_storage'])))
+            || assetMoved(id, request.resource.data, resource.data));
       allow delete: if false;
 
       // Append-only history. Phase 2+ add entry types.
@@ -221,6 +255,43 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if hasRole('admin');
       }
+    }
+
+    // ---- transfers: created once, never edited (except linking the reversal) or deleted.
+    function transferPath(id) { return /databases/$(database)/documents/transfers/$(id); }
+    function validTransfer(d) {
+      return d.keys().hasOnly(['transferNo', 'date', 'fromLocationId', 'fromLocationName', 'toLocationId',
+                               'toLocationName', 'locationIds', 'itemTypeIds', 'assetIds', 'stockQty', 'lines',
+                               'totalQty', 'reason', 'createdBy', 'createdAt', 'status', 'disposal', 'reversalOf'])
+        && d.transferNo is string && d.transferNo.matches('^TRF-[0-9]{4}-[0-9]{4,}$')
+        && d.date == request.time && d.createdAt == request.time && stampedBy(d.createdBy)
+        && d.fromLocationId != d.toLocationId && d.locationIds == [d.fromLocationId, d.toLocationId]
+        && exists(locPath(d.fromLocationId)) && exists(locPath(d.toLocationId))
+        && d.fromLocationName == get(locPath(d.fromLocationId)).data.name
+        && d.toLocationName == get(locPath(d.toLocationId)).data.name
+        && d.assetIds is list && d.stockQty is map && d.lines is list && d.itemTypeIds is list
+        && d.lines.size() > 0 && d.lines.size() == d.assetIds.size() + d.stockQty.size()
+        && d.totalQty is int && d.reason is string && d.status == 'completed'
+        // Scrap: an outcome is required going in; items come out only by reversal.
+        && ((d.toLocationId == 'scrap' && d.disposal.outcome in ['scrapped', 'sold']
+             && (d.disposal.outcome == 'scrapped'
+                 || (d.disposal.buyer is string && d.disposal.amount is number && d.disposal.amount >= 0)))
+            || (d.toLocationId != 'scrap' && !('disposal' in d)))
+        && (d.fromLocationId != 'scrap' || 'reversalOf' in d);
+    }
+    match /transfers/{id} {
+      allow read: if hasRole('admin') || hasRole('approver')
+        || (active() && resource.data.locationIds.hasAny(me().locationIds));
+      allow create: if hasRole('admin') && validTransfer(request.resource.data)
+        // a reversal must link the original back to it in the same transaction
+        && (!('reversalOf' in request.resource.data)
+            || getAfter(transferPath(request.resource.data.reversalOf.id)).data.reversedBy.id == id);
+      // The only edit: marking a transfer as reversed, by the reversal created in the same transaction.
+      allow update: if hasRole('admin') && changes().hasOnly(['reversedBy'])
+        && !('reversedBy' in resource.data) && !('reversalOf' in resource.data)
+        && newTransfer(request.resource.data.reversedBy.id)
+        && getAfter(transferPath(request.resource.data.reversedBy.id)).data.reversalOf.id == id;
+      allow delete: if false;
     }
 
     // Everything else is closed until its Phase 1 step adds rules.

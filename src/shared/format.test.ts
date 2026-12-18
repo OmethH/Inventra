@@ -81,3 +81,27 @@ describe('added history', () => {
     )
   })
 })
+
+describe('linesSummary', () => {
+  it('lists the first lines and counts the rest', async () => {
+    const { linesSummary } = await import('./format')
+    const a = {
+      kind: 'asset',
+      assetId: 'a',
+      assetTag: 'PW-TM-0001',
+      name: 'T',
+      itemTypeId: 't',
+      itemTypeName: 'Treadmill',
+    } as const
+    const s = {
+      kind: 'stock',
+      categoryId: 'c',
+      categoryName: '10 kg',
+      itemTypeId: 'd',
+      itemTypeName: 'Dumbbell',
+      quantity: 6,
+    } as const
+    expect(linesSummary([a, s])).toBe('1 x Treadmill PW-TM-0001, 6 x Dumbbell 10 kg')
+    expect(linesSummary([a, s, a, a])).toBe('1 x Treadmill PW-TM-0001, 6 x Dumbbell 10 kg +2 more')
+  })
+})

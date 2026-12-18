@@ -83,6 +83,8 @@ export interface Asset extends Audit {
   photos: string[]
   notes: string
   disposal?: Disposal
+  /** Set by the transfer that last moved it; rules use it to check the move. */
+  lastTransferId?: string
 }
 
 export interface Stock {
@@ -93,6 +95,7 @@ export interface Stock {
   categoryId: string
   categoryName: string
   quantity: number
+  lastTransferId?: string
   updatedBy?: Actor // absent only on seeded opening stock
   updatedAt: Ts
 }
@@ -124,6 +127,9 @@ export interface Transfer {
   toLocationName: string
   locationIds: string[] // [from, to] for array-contains queries
   itemTypeIds: string[]
+  /** What moves, in a shape the security rules can check: asset ids, and qty per category. */
+  assetIds: string[]
+  stockQty: Record<string, number>
   lines: TransferLine[]
   totalQty: number
   reason: string

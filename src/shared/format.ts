@@ -55,3 +55,9 @@ export function transferLineText(t: Transfer, l: TransferLine, direction: 'in' |
     direction === 'out' ? `sent to ${t.toLocationName}` : `received from ${t.fromLocationName}`
   return `${fmtDate(t.date.toDate())}: ${lineLabel(l)} ${where}`
 }
+
+/** Short summary of a transfer's lines for tables: `1 x Treadmill PW-TM-0001, 6 x Dumbbell 10 kg +2 more` */
+export function linesSummary(lines: TransferLine[], max = 2) {
+  const shown = lines.slice(0, max).map(lineLabel).join(', ')
+  return lines.length > max ? `${shown} +${lines.length - max} more` : shown
+}

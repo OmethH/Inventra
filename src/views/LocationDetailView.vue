@@ -8,6 +8,7 @@ import LocationDialog from '@/components/LocationDialog.vue'
 import EquipmentTable from '@/components/EquipmentTable.vue'
 import AssetDialog from '@/components/AssetDialog.vue'
 import StockTable from '@/components/StockTable.vue'
+import LocationTransfers from '@/components/LocationTransfers.vue'
 import AddStockDialog from '@/components/AddStockDialog.vue'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
@@ -71,7 +72,6 @@ watchEffect(async () => {
         <v-tab value="out">Transfers out</v-tab>
       </v-tabs>
       <v-window v-model="tab" class="pt-4">
-        <!-- Filled in by Phase 1 step 7 (transfers). -->
         <v-window-item value="equipment">
           <EquipmentTable :location-id="id">
             <template #actions>
@@ -100,8 +100,12 @@ watchEffect(async () => {
             </template>
           </StockTable>
         </v-window-item>
-        <v-window-item value="in"><v-empty-state title="No transfers in yet" /></v-window-item>
-        <v-window-item value="out"><v-empty-state title="No transfers out yet" /></v-window-item>
+        <v-window-item value="in"
+          ><LocationTransfers :location-id="id" direction="in"
+        /></v-window-item>
+        <v-window-item value="out"
+          ><LocationTransfers :location-id="id" direction="out"
+        /></v-window-item>
       </v-window>
     </template>
 

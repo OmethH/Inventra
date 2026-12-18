@@ -27,6 +27,12 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     roles: ['admin', 'approver', 'location_manager'],
   },
   {
+    title: 'Transfers',
+    icon: 'mdi-swap-horizontal',
+    to: '/transfers',
+    roles: ['admin', 'approver', 'location_manager'],
+  },
+  {
     title: 'Locations',
     icon: 'mdi-map-marker',
     to: '/locations',

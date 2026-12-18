@@ -590,6 +590,137 @@ await adminDb().doc(`stock/b1_${zzCat.id}`).delete()
 await adminDb().doc(`categories/${zzCat.id}`).delete()
 await adminDb().doc('itemTypes/zzq').delete()
 
+console.log('\nTransfers (forged writes; the happy paths run in npm run test:e2e)')
+// Fixture: stock 10 at b1 of a fresh category, written with the admin SDK.
+const tCat = 'zz-tcat'
+await adminDb()
+  .doc(`categories/${tCat}`)
+  .set({ itemTypeId: 'db', name: 'Rules', sortOrder: 99, active: true })
+await adminDb().doc(`stock/b1_${tCat}`).set({
+  locationId: 'b1',
+  locationName: 'Branch 1',
+  itemTypeId: 'db',
+  itemTypeName: 'Dumbbell',
+  categoryId: tCat,
+  categoryName: 'Rules',
+  quantity: 10,
+})
+const locName = async (id: string) =>
+  (await adminDb().doc(`locations/${id}`).get()).data()!.name as string
+const [b1Name, b3Name] = [await locName('b1'), await locName('b3')]
+const tDoc = (s: Session, qty: number, extra = {}) => ({
+  transferNo: 'TRF-2026-9999',
+  date: serverTimestamp(),
+  fromLocationId: 'b1',
+  fromLocationName: b1Name,
+  toLocationId: 'b3',
+  toLocationName: b3Name,
+  locationIds: ['b1', 'b3'],
+  itemTypeIds: ['db'],
+  assetIds: [],
+  stockQty: { [tCat]: qty },
+  lines: [{ kind: 'stock', categoryId: tCat, quantity: qty }],
+  totalQty: qty,
+  reason: '',
+  createdBy: stamp(s),
+  createdAt: serverTimestamp(),
+  status: 'completed',
+  ...extra,
+})
+const stockAfter = (s: Session, loc: string, name: string, qty: number, tid: string) => ({
+  locationId: loc,
+  locationName: name,
+  itemTypeId: 'db',
+  itemTypeName: 'Dumbbell',
+  categoryId: tCat,
+  categoryName: 'Rules',
+  quantity: qty,
+  lastTransferId: tid,
+  updatedBy: stamp(s),
+  updatedAt: serverTimestamp(),
+})
+// One transaction: transfer doc + source/destination stock, with knobs to forge each part.
+const rawTransfer = (
+  s: Session,
+  o: {
+    qty?: number
+    srcQty?: number
+    dstQty?: number
+    tExtra?: object
+    useOldTransfer?: string
+  } = {},
+) =>
+  runTransaction(s.db, async (tx) => {
+    const tRef = doc(collection(s.db, 'transfers'))
+    const tid = o.useOldTransfer ?? tRef.id
+    const qty = o.qty ?? 4
+    if (!o.useOldTransfer) tx.set(tRef, tDoc(s, qty, o.tExtra))
+    tx.set(doc(s.db, 'stock', `b1_${tCat}`), stockAfter(s, 'b1', b1Name, o.srcQty ?? 10 - qty, tid))
+    tx.set(doc(s.db, 'stock', `b3_${tCat}`), stockAfter(s, 'b3', b3Name, o.dstQty ?? qty, tid))
+    return tRef.id
+  })
+await check('manager creates a transfer', 'deny', () => rawTransfer(manager))
+await check('source drops by more than the transfer says', 'deny', () =>
+  rawTransfer(admin, { srcQty: 5 }),
+)
+await check('destination gains more than the transfer says', 'deny', () =>
+  rawTransfer(admin, { dstQty: 9 }),
+)
+await check('transfer takes more than the source holds (negative)', 'deny', () =>
+  rawTransfer(admin, { qty: 11, srcQty: -1 }),
+)
+await check('transfer with a misspelled location name', 'deny', () =>
+  rawTransfer(admin, { tExtra: { toLocationName: 'Branch Three' } }),
+)
+await check('transfer to Scrap without an outcome', 'deny', () =>
+  rawTransfer(admin, {
+    tExtra: { toLocationId: 'scrap', toLocationName: 'Scrap', locationIds: ['b1', 'scrap'] },
+  }),
+)
+let okId = ''
+await check('consistent transfer (sanity check of the knobs)', 'allow', async () => {
+  okId = await rawTransfer(admin)
+})
+await check('moving stock again by re-using an old transfer', 'deny', () =>
+  rawTransfer(admin, { useOldTransfer: okId, srcQty: 2, dstQty: 8 }),
+)
+const okRef = (s: Session) => doc(s.db, 'transfers', okId)
+await check('admin edits a transfer', 'deny', () => updateDoc(okRef(admin), { reason: 'changed' }))
+await check('admin marks a transfer reversed without a reversal', 'deny', () =>
+  updateDoc(okRef(admin), { reversedBy: { id: 'nope', transferNo: 'TRF-2026-0000' } }),
+)
+await check('admin deletes a transfer', 'deny', () => deleteDoc(okRef(admin)))
+await check('manager reads a transfer touching their location', 'allow', () =>
+  getDocs(
+    query(
+      collection(manager.db, 'transfers'),
+      where('locationIds', 'array-contains-any', ['b1', 'b2']),
+    ),
+  ),
+)
+await check('manager lists all transfers (unconstrained)', 'deny', () =>
+  getDocs(collection(manager.db, 'transfers')),
+)
+const b1Asset2 = seededAssets.find((d) => d.data().locationId === 'b1')!
+await check('asset moved by a transfer that does not list it', 'deny', () =>
+  runTransaction(admin.db, async (tx) => {
+    const tRef = doc(collection(admin.db, 'transfers'))
+    tx.set(tRef, tDoc(admin, 4))
+    tx.update(doc(admin.db, 'assets', b1Asset2.id), {
+      locationId: 'b3',
+      locationName: b3Name,
+      lastTransferId: tRef.id,
+      ...updatedBy(admin),
+    })
+    tx.set(doc(admin.db, 'stock', `b1_${tCat}`), stockAfter(admin, 'b1', b1Name, 2, tRef.id))
+    tx.set(doc(admin.db, 'stock', `b3_${tCat}`), stockAfter(admin, 'b3', b3Name, 8, tRef.id))
+  }),
+)
+// cleanup
+await adminDb().doc(`transfers/${okId}`).delete()
+for (const l of ['b1', 'b3']) await adminDb().doc(`stock/${l}_${tCat}`).delete()
+await adminDb().doc(`categories/${tCat}`).delete()
+
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')
 process.exit(failed ? 1 : 0)
