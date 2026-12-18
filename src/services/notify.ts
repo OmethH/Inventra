@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
     bill_decided: { recipients: ['requester'], emails: [] },
     disposal_requested: { recipients: ['approver'], emails: [] },
     disposal_decided: { recipients: ['requester'], emails: [] },
+    stock_check_submitted: { recipients: ['admin'], emails: [] },
+    transfer_received: { recipients: ['admin', 'location_manager'], emails: [] },
   },
 }
 export const EVENT_LABELS: Record<NotifyEvent, string> = {
@@ -35,6 +37,8 @@ export const EVENT_LABELS: Record<NotifyEvent, string> = {
   bill_decided: 'Bill approved or rejected',
   disposal_requested: 'Disposal requested',
   disposal_decided: 'Disposal approved or rejected',
+  stock_check_submitted: 'Stock check submitted for review',
+  transfer_received: 'Transfer received (two-step)',
 }
 export const RECIPIENT_LABELS: Record<NotifyRecipient, string> = {
   admin: 'Admins',

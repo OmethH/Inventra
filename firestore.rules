@@ -121,6 +121,17 @@ service cloud.firestore {
       match /history/{hid} {
         allow read: if hasRole('admin') || hasRole('approver')
           || (active() && resource.data.locationIds.hasAny(me().locationIds));
+        // Stock check confirmed: one entry per category with a difference, id = check id.
+        allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'stock_check'
+          && hid == request.resource.data.refId && checkEntryOk(hid, request.resource.data)
+          && request.resource.data.locationIds == [getAfter(checkPath(hid)).data.locationId]
+          && id in getAfter(checkPath(hid)).data.counted
+          && request.resource.data.counted == getAfter(checkPath(hid)).data.counted[id]
+          && request.resource.data.expected == getAfter(checkPath(hid)).data.expected.get(id, 0)
+          && request.resource.data.delta == request.resource.data.counted - request.resource.data.expected
+          && request.resource.data.categoryLabel is string
+          && request.resource.data.keys().hasOnly(['type', 'source', 'refId', 'refNo', 'locationName', 'locationIds',
+                                                   'expected', 'counted', 'delta', 'categoryLabel', 'reason', 'at', 'by']);
         allow create: if (hasRole('admin') || (hasRole('approver') && request.resource.data.type == 'transfer'
                                                && newTransfer(request.resource.data.transferId)))
           && request.resource.data.type in ['added', 'transfer']
@@ -151,7 +162,7 @@ service cloud.firestore {
     function catPath(id) { return /databases/$(database)/documents/categories/$(id); }
     function validStock(d, id) {
       return d.keys().hasOnly(['locationId', 'locationName', 'itemTypeId', 'itemTypeName', 'categoryId',
-                               'categoryName', 'quantity', 'lastTransferId', 'updatedBy', 'updatedAt'])
+                               'categoryName', 'quantity', 'lastTransferId', 'lastCheckId', 'updatedBy', 'updatedAt'])
         && d.locationId is string && d.locationName is string && d.itemTypeId is string
         && d.itemTypeName is string && d.categoryId is string && d.categoryName is string
         && d.quantity is int && d.quantity >= 0
@@ -178,19 +189,35 @@ service cloud.firestore {
         && t.fromLocationId == d.locationId
         && d.categoryId in t.stockQty && d.quantity == oldQty - t.stockQty[d.categoryId];
     }
+    // Stock check confirmed (Phase 4 A): the counted difference is applied to the current quantity.
+    function stockChecked(d, oldQty) {
+      let c = getAfter(checkPath(d.lastCheckId)).data;
+      return checkConfirmed(d.lastCheckId) && c.locationId == d.locationId && d.categoryId in c.counted
+        && d.quantity == oldQty + (c.counted[d.categoryId] - c.expected.get(d.categoryId, 0));
+    }
+    // Cheap key checks come first in each branch, so a write never pays for the other branches'
+    // document reads (rules allow 20 per transaction).
     match /stock/{id} {
       allow read: if canSeeLocation(resource.data.locationId);
       allow create: if validStock(request.resource.data, id) && request.resource.data.quantity > 0
-        && ((stockAddOk(request.resource.data) && !('lastTransferId' in request.resource.data))
-            || stockMovedIn(request.resource.data, 0));
+        && ((!('lastTransferId' in request.resource.data) && !('lastCheckId' in request.resource.data)
+             && stockAddOk(request.resource.data))
+            || (!('lastCheckId' in request.resource.data) && stockMovedIn(request.resource.data, 0))
+            || (!('lastTransferId' in request.resource.data) && 'lastCheckId' in request.resource.data
+                && stockChecked(request.resource.data, 0)));
       allow update: if validStock(request.resource.data, id)
         && request.resource.data.locationId == resource.data.locationId
         && request.resource.data.categoryId == resource.data.categoryId
         && request.resource.data.itemTypeId == resource.data.itemTypeId
-        && ((stockAddOk(request.resource.data) && !changes().hasAny(['lastTransferId'])
-             && request.resource.data.quantity > resource.data.quantity)
-            || stockMovedIn(request.resource.data, resource.data.quantity)
-            || stockMovedOut(request.resource.data, resource.data.quantity));
+        && ((!changes().hasAny(['lastTransferId', 'lastCheckId'])
+             && request.resource.data.quantity > resource.data.quantity
+             && stockAddOk(request.resource.data))
+            || (changes().hasAny(['lastTransferId']) && !changes().hasAny(['lastCheckId'])
+                && (stockMovedIn(request.resource.data, resource.data.quantity)
+                    || stockMovedOut(request.resource.data, resource.data.quantity)))
+            || (changes().hasOnly(['quantity', 'lastCheckId', 'updatedBy', 'updatedAt'])
+                && changes().hasAny(['lastCheckId'])
+                && stockChecked(request.resource.data, resource.data.quantity)));
       allow delete: if false;
     }
 
@@ -220,12 +247,13 @@ service cloud.firestore {
       return d.keys().hasOnly(['assetTag', 'itemTypeId', 'itemTypeName', 'name', 'brand', 'model', 'serialNo',
                                'locationId', 'locationName', 'status', 'condition', 'purchaseDate',
                                'purchaseCost', 'warrantyEndDate', 'supplierId', 'supplierName', 'photos', 'notes', 'disposal',
-                               'lastTransferId', 'lastJobId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+                               'lastTransferId', 'lastJobId', 'lastCheckId', 'transit',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && d.assetTag is string && d.itemTypeId is string && d.itemTypeName is string
         && d.name is string && d.name.size() > 0
         && d.brand is string && d.model is string && d.serialNo is string
         && d.locationId is string && d.locationName is string
-        && d.status in ['in_use', 'under_repair', 'in_storage', 'scrapped', 'sold']
+        && d.status in ['in_use', 'under_repair', 'in_storage', 'missing', 'scrapped', 'sold']
         && d.condition is string && d.notes is string && d.photos is list
         && optString(d.purchaseDate) && optString(d.warrantyEndDate) && optString(d.supplierId)
         && (!('supplierName' in d) || optString(d.supplierName))
@@ -253,12 +281,27 @@ service cloud.firestore {
             || (o.status == 'under_repair' && n.status == 'in_use' && j.status in ['closed', 'cancelled']
                 && get(jobPath(n.lastJobId)).data.status in ['reported', 'assigned', 'completed']));
     }
+    // Stock check confirmed: marked missing, or a missing machine found again.
+    // Guarded on a new lastCheckId first: building a path from a missing field made every other
+    // machine edit fail.
+    function assetChecked(id, n, o) {
+      return 'lastCheckId' in n && n.lastCheckId != o.get('lastCheckId', '')
+        && changes().hasOnly(['status', 'lastCheckId', 'updatedBy', 'updatedAt'])
+        && assetCheckedBy(id, n, o, getAfter(checkPath(n.lastCheckId)).data);
+    }
+    function assetCheckedBy(id, n, o, c) {
+      return checkConfirmed(n.lastCheckId) && c.locationId == o.locationId && id in c.assetResults
+        && ((c.assetResults[id] == 'missing' && o.status in ['in_use', 'in_storage', 'under_repair']
+             && n.status == 'missing')
+            || (c.assetResults[id] == 'present' && o.status == 'missing' && n.status == 'in_use'));
+    }
     match /assets/{id} {
       allow read: if canSeeLocation(resource.data.locationId);
       allow create: if hasRole('admin') && validAsset(request.resource.data) && createAuditOk()
         && request.resource.data.status in ['in_use', 'in_storage']
         && !('disposal' in request.resource.data) && !('lastTransferId' in request.resource.data)
-        && !('lastJobId' in request.resource.data)
+        && !('lastJobId' in request.resource.data) && !('lastCheckId' in request.resource.data)
+        && !('transit' in request.resource.data)
         && request.resource.data.locationId != 'scrap' && exists(locPath(request.resource.data.locationId))
         && get(typePath(request.resource.data.itemTypeId)).data.trackingMode == 'individual'
         && request.resource.data.assetTag.matches(
@@ -268,24 +311,39 @@ service cloud.firestore {
       // Edits: descriptive fields only; status only in_use <-> in_storage.
       // Moves: only through a transfer created in the same transaction that lists this asset.
       // Repairs: an out-of-service report puts it under repair; closing/cancelling that job returns it.
-      allow update: if (hasRole('admin') || managerOf(resource.data.locationId))
-        && validAsset(request.resource.data) && updateAuditOk()
-        && assetRepair(id, request.resource.data, resource.data);
-      // Approving a disposal moves the asset to Scrap.
-      allow update: if hasRole('approver') && validAsset(request.resource.data) && updateAuditOk()
-        && assetMoved(id, request.resource.data, resource.data);
-      allow update: if hasRole('admin') && validAsset(request.resource.data) && updateAuditOk()
-        && ((!changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName',
-                                'disposal', 'lastTransferId', 'lastJobId'])
-             && (request.resource.data.status == resource.data.status
-                 || (resource.data.status in ['in_use', 'in_storage']
-                     && request.resource.data.status in ['in_use', 'in_storage'])))
-            || assetMoved(id, request.resource.data, resource.data));
+      // One statement, validated once: separate statements each re-ran validAsset/updateAuditOk and
+      // pushed a write over Firestore's per-request rules evaluation limit (it was then denied).
+      allow update: if validAsset(request.resource.data) && updateAuditOk()
+        // a stock check confirmed in the same transaction (guard-first; Phase 4 A)
+        && (assetChecked(id, request.resource.data, resource.data)
+            // repairs: an out-of-service report puts it under repair; closing/cancelling returns it
+            || ((hasRole('admin') || managerOf(resource.data.locationId))
+                && assetRepair(id, request.resource.data, resource.data))
+            // moves: a transfer created in the same transaction (approvers: approving a disposal)
+            || ((hasRole('admin') || hasRole('approver'))
+                && assetMoved(id, request.resource.data, resource.data))
+            // admin edits: descriptive fields; status only between in use / in storage, and a
+            // missing machine that turns up is set back by editing it
+            || (hasRole('admin')
+                && !changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName',
+                                      'disposal', 'lastTransferId', 'lastJobId', 'lastCheckId', 'transit'])
+                && (request.resource.data.status == resource.data.status
+                    || (resource.data.status in ['in_use', 'in_storage', 'missing']
+                        && request.resource.data.status in ['in_use', 'in_storage']))));
       allow delete: if false;
 
       // Append-only history. Phase 2+ add entry types.
       match /history/{hid} {
         allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
+        // Stock check confirmed: one entry per machine with a change, id = check id.
+        allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'stock_check'
+          && hid == request.resource.data.refId && checkEntryOk(hid, request.resource.data)
+          && id in getAfter(checkPath(hid)).data.assetResults
+          && ((request.resource.data.result == 'missing' && getAfter(checkPath(hid)).data.assetResults[id] == 'missing')
+              || (request.resource.data.result == 'found' && getAfter(checkPath(hid)).data.assetResults[id] == 'present')
+              || (request.resource.data.result == 'damaged' && getAfter(checkPath(hid)).data.assetResults[id] == 'damaged'))
+          && request.resource.data.keys().hasOnly(['type', 'source', 'refId', 'refNo', 'locationName', 'result',
+                                                   'reason', 'at', 'by']);
         allow create: if (hasRole('admin') || (hasRole('approver') && request.resource.data.type == 'transfer'
                                                && newTransfer(request.resource.data.transferId)))
           && request.resource.data.type in ['added', 'transfer']
@@ -495,7 +553,8 @@ service cloud.firestore {
       allow create: if active()
         && request.resource.data.keys().hasOnly(['event', 'title', 'body', 'link', 'audience', 'createdBy', 'createdAt'])
         && request.resource.data.event in ['transfer_created', 'job_reported', 'job_assigned', 'job_closed',
-                                           'bill_uploaded', 'bill_decided', 'disposal_requested', 'disposal_decided']
+                                           'bill_uploaded', 'bill_decided', 'disposal_requested', 'disposal_decided',
+                                           'stock_check_submitted', 'transfer_received']
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 1000
         && request.resource.data.link is string && request.resource.data.link.matches('^/[a-z].*')
@@ -665,6 +724,64 @@ service cloud.firestore {
              && !exists(transferPath(request.resource.data.transferId))
              && getAfter(transferPath(request.resource.data.transferId)).data.disposalId == id
              && getAfter(transferPath(request.resource.data.transferId)).data.transferNo == request.resource.data.transferNo));
+      allow delete: if false;
+    }
+
+    // ---- stock checks (Phase 4 A). An admin starts one per location with a snapshot of what should
+    // be there; the location's manager (or an admin) counts and submits; an admin (or an approver,
+    // if settings/general allows) confirms, which applies the differences in the same transaction.
+    function checkPath(id) { return /databases/$(database)/documents/stockChecks/$(id); }
+    function confirmer() {
+      return hasRole('admin') || (hasRole('approver')
+        && get(/databases/$(database)/documents/settings/general).data.approversConfirmStockChecks == true);
+    }
+    function checkConfirmed(cid) {
+      return confirmer() && get(checkPath(cid)).data.status == 'submitted'
+        && getAfter(checkPath(cid)).data.status == 'confirmed';
+    }
+    function checkEntryOk(hid, h) {
+      let c = getAfter(checkPath(hid)).data;
+      return checkConfirmed(hid) && h.refNo == c.checkNo && h.locationName == c.locationName
+        && h.reason is string && h.reason.size() <= 1000 && stampedBy(h.by) && h.at == request.time;
+    }
+    function validCheck(d) {
+      return d.keys().hasOnly(['checkNo', 'locationId', 'locationName', 'status', 'expected', 'categories', 'assets',
+                               'counted', 'assetResults', 'notes', 'submittedBy', 'submittedAt', 'reviewNote',
+                               'confirmedBy', 'confirmedAt', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.checkNo is string && d.checkNo.matches('^SC-[0-9]{4}-[0-9]{4,}$')
+        && d.locationId is string && d.locationName is string
+        && d.status in ['counting', 'submitted', 'confirmed', 'cancelled']
+        && d.expected is map && d.categories is map && d.assets is map
+        && d.counted is map && d.assetResults is map && d.notes is map && d.reviewNote is string;
+    }
+    match /stockChecks/{id} {
+      allow read: if hasRole('admin') || hasRole('approver') || managerOf(resource.data.locationId);
+      allow create: if hasRole('admin') && validCheck(request.resource.data) && createAuditOk()
+        && request.resource.data.status == 'counting' && request.resource.data.locationId != 'scrap'
+        && request.resource.data.locationName == get(locPath(request.resource.data.locationId)).data.name
+        && request.resource.data.counted.size() == 0 && request.resource.data.assetResults.size() == 0
+        && request.resource.data.submittedBy == null && request.resource.data.confirmedBy == null;
+      // Counting and submitting.
+      allow update: if (hasRole('admin') || managerOf(resource.data.locationId))
+        && resource.data.status == 'counting' && validCheck(request.resource.data) && updateAuditOk()
+        && ((request.resource.data.status == 'counting'
+             && changes().hasOnly(['counted', 'assetResults', 'notes', 'categories', 'updatedBy', 'updatedAt']))
+            || (request.resource.data.status == 'submitted'
+                && changes().hasOnly(['counted', 'assetResults', 'notes', 'categories', 'status', 'submittedBy',
+                                      'submittedAt', 'updatedBy', 'updatedAt'])
+                && stampedBy(request.resource.data.submittedBy)
+                && request.resource.data.submittedAt == request.time));
+      // Send back for a recount, or cancel.
+      allow update: if hasRole('admin') && validCheck(request.resource.data) && updateAuditOk()
+        && changes().hasOnly(['status', 'submittedBy', 'submittedAt', 'updatedBy', 'updatedAt'])
+        && ((resource.data.status == 'submitted' && request.resource.data.status == 'counting'
+             && request.resource.data.submittedBy == null)
+            || (resource.data.status in ['counting', 'submitted'] && request.resource.data.status == 'cancelled'));
+      // Confirm: the stock, machine and history writes it permits run in the same transaction.
+      allow update: if confirmer() && resource.data.status == 'submitted'
+        && request.resource.data.status == 'confirmed' && validCheck(request.resource.data) && updateAuditOk()
+        && changes().hasOnly(['status', 'reviewNote', 'confirmedBy', 'confirmedAt', 'updatedBy', 'updatedAt'])
+        && stampedBy(request.resource.data.confirmedBy) && request.resource.data.confirmedAt == request.time;
       allow delete: if false;
     }
 

@@ -57,6 +57,12 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     roles: ['admin', 'approver', 'location_manager', 'technician'],
   },
   {
+    title: 'Stock checks',
+    icon: 'mdi-clipboard-check',
+    to: '/stock-checks',
+    roles: ['admin', 'approver', 'location_manager'],
+  },
+  {
     title: 'Scan label',
     icon: 'mdi-qrcode-scan',
     to: '/scan',

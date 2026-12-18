@@ -43,17 +43,21 @@ export async function addStock(
     if (type?.trackingMode !== 'quantity') throw new Error('This type is not tracked by quantity.')
     const current = (await tx.get(stockRef)).data() as Stock | undefined
 
-    tx.set(stockRef, {
-      locationId: location.id,
-      locationName: location.name,
-      itemTypeId: cat.itemTypeId,
-      itemTypeName: type.name,
-      categoryId,
-      categoryName: cat.name,
-      quantity: (current?.quantity ?? 0) + quantity,
-      updatedBy: by,
-      updatedAt: serverTimestamp(),
-    })
+    tx.set(
+      stockRef,
+      {
+        locationId: location.id,
+        locationName: location.name,
+        itemTypeId: cat.itemTypeId,
+        itemTypeName: type.name,
+        categoryId,
+        categoryName: cat.name,
+        quantity: (current?.quantity ?? 0) + quantity,
+        updatedBy: by,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    ) // keep lastTransferId/lastCheckId: the rules refuse dropping them
     const p = input.purchase
     const hasPurchase = !!(p && (p.date || p.cost != null || p.supplier))
     tx.set(doc(collection(catRef, 'history')), {

@@ -11,6 +11,7 @@ import StockTable from '@/components/StockTable.vue'
 import LocationTransfers from '@/components/LocationTransfers.vue'
 import AddStockDialog from '@/components/AddStockDialog.vue'
 import JobsTable from '@/components/JobsTable.vue'
+import StockChecksTable from '@/components/StockChecksTable.vue'
 import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
@@ -74,6 +75,7 @@ watchEffect(async () => {
         <v-tab value="in">Transfers in</v-tab>
         <v-tab value="out">Transfers out</v-tab>
         <v-tab value="repairs">Repairs</v-tab>
+        <v-tab v-if="location?.type !== 'scrap'" value="checks">Stock checks</v-tab>
       </v-tabs>
       <v-window v-model="tab" class="pt-4">
         <v-window-item value="equipment">
@@ -110,6 +112,7 @@ watchEffect(async () => {
         <v-window-item value="out"
           ><LocationTransfers :location-id="id" direction="out"
         /></v-window-item>
+        <v-window-item value="checks"><StockChecksTable :location-id="id" /></v-window-item>
         <v-window-item value="repairs">
           <JobsTable :location-id="id">
             <template #actions>

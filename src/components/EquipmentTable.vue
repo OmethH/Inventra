@@ -29,7 +29,7 @@ const printLabels = () =>
 const search = ref('')
 const typeFilter = ref<string[]>([])
 const locationFilter = ref<string[]>([])
-const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage'])
+const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage', 'missing'])
 
 const typeItems = computed(() =>
   catalog.types
@@ -101,6 +101,7 @@ const statusColor: Record<AssetStatus, string> = {
   in_use: 'success',
   under_repair: 'warning',
   in_storage: 'info',
+  missing: 'error',
   scrapped: 'grey',
   sold: 'grey',
 }

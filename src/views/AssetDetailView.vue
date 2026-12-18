@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  updateDoc,
+  type Unsubscribe,
+} from 'firebase/firestore'
 import { db } from '@/firebase'
 import { useRoute } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -13,6 +21,8 @@ import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
 import { useJobs } from '@/composables/useJobs'
 import { useDisposals } from '@/composables/useApprovals'
 import { usePlans } from '@/composables/usePlans'
+import { useStockChecks } from '@/composables/useStockChecks'
+import { updated } from '@/lib/audit'
 import { nextDue } from '@/services/maintenance'
 import { downtimeDays, repairerLabel } from '@/services/jobs'
 import { JOB_STATUS_LABELS, OPEN_JOB_STATUSES } from '@/shared/types'
@@ -37,6 +47,26 @@ const { rows: pendingDisposals } = useDisposals(
 const { rows: jobs } = useJobs(computed(() => ({ assetId: props.id })))
 const openJobs = computed(() => jobs.value.filter((j) => OPEN_JOB_STATUSES.includes(j.status)))
 const downtime = computed(() => downtimeDays(jobs.value))
+// Open stock check at this machine's location that lists it (Phase 4 A): mark it from the scan.
+const { rows: openChecks } = useStockChecks(
+  computed(() => ({ locationId: asset.value?.locationId ?? '__none__', openOnly: true })),
+)
+const countCheck = computed(() =>
+  openChecks.value.find(
+    (c) =>
+      c.status === 'counting' &&
+      props.id in c.assets &&
+      (auth.hasRole('admin') || auth.locationIds.includes(c.locationId)),
+  ),
+)
+const countError = ref('')
+async function markCounted(result: 'present' | 'damaged' | 'missing') {
+  countError.value = ''
+  await updateDoc(doc(db, 'stockChecks', countCheck.value!.id), {
+    [`assetResults.${props.id}`]: result,
+    ...updated(auth.actor()),
+  }).catch((e) => (countError.value = (e as Error).message))
+}
 // Next preventive maintenance across the plans that cover this machine (Phase 4 D).
 const { rows: plans } = usePlans()
 const nextMaintenance = computed(() => {
@@ -199,6 +229,28 @@ const details = computed(() => {
             @click="reportDialog = true"
             >Report a problem</v-btn
           >
+        </v-card-text>
+        <v-card-text v-if="countCheck" class="pt-0">
+          <div class="text-body-2 mb-1">
+            Stock check
+            <router-link :to="`/stock-checks/${countCheck.id}`">{{
+              countCheck.checkNo
+            }}</router-link>:
+            <strong v-if="countCheck.assetResults[id]"
+              >marked {{ countCheck.assetResults[id] }}</strong
+            >
+            <span v-else>not marked yet</span>
+          </div>
+          <v-btn-toggle
+            :model-value="countCheck.assetResults[id]"
+            density="compact"
+            divided
+            @update:model-value="markCounted"
+          >
+            <v-btn value="present" color="success">Present</v-btn>
+            <v-btn value="damaged" color="warning">Damaged</v-btn>
+          </v-btn-toggle>
+          <div v-if="countError" class="text-error text-body-2">{{ countError }}</div>
         </v-card-text>
       </v-card>
 

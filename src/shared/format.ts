@@ -60,6 +60,27 @@ export function historyText(h: HistoryEntry): string {
       : 'Purchased'
     return `${day}: ${what} from ${h.supplierName}. Bill ${h.billNo} approved by ${who}`
   }
+  if (h.type === 'adjustment') {
+    const reason = h.reason.trim().replace(/[.\s]+$/, '')
+    const tail = reason ? ` ${h.source === 'receipt' ? 'Note' : 'Reason'}: ${reason}.` : ''
+    const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0')
+    if (h.source === 'stock_check') {
+      const what =
+        h.result === 'missing'
+          ? 'marked missing'
+          : h.result === 'found'
+            ? 'found again'
+            : h.result === 'damaged'
+              ? 'reported damaged'
+              : `${h.categoryLabel} counted ${h.counted}, expected ${h.expected}, adjusted ${signed(h.delta!)}`
+      return `${day}: Stock check ${h.refNo} at ${h.locationName}: ${what}.${tail}`
+    }
+    const what =
+      h.result === 'missing'
+        ? 'not received, marked missing'
+        : `${h.counted} of ${h.expected} x ${h.categoryLabel} arrived, adjusted ${signed(h.delta!)}`
+    return `${day}: Transfer ${h.refNo} received at ${h.locationName}: ${what}.${tail}`
+  }
   if (h.type === 'repair') {
     const what = h.quantity ? `${h.quantity} x ${h.categoryLabel} repaired` : 'Repaired'
     const work = h.workDone.trim().replace(/[.\s]+$/, '')

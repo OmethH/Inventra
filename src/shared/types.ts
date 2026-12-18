@@ -58,7 +58,13 @@ export interface Category extends Audit {
   active: boolean
 }
 
-export type AssetStatus = 'in_use' | 'under_repair' | 'in_storage' | 'scrapped' | 'sold'
+export type AssetStatus =
+  | 'in_use'
+  | 'under_repair'
+  | 'in_storage'
+  | 'missing' // Phase 4: not found in a stock check or not received from a transfer
+  | 'scrapped'
+  | 'sold'
 export interface Disposal {
   outcome: 'scrapped' | 'sold'
   buyer?: string
@@ -86,6 +92,10 @@ export interface Asset extends Audit {
   disposal?: Disposal
   /** Set by the transfer that last moved it; rules use it to check the move. */
   lastTransferId?: string
+  /** Set by the stock check that last changed it (Phase 4 A). */
+  lastCheckId?: string
+  /** Phase 4 C: on its way here in a two-step transfer; not yet received. */
+  transit?: { transferId: string; transferNo: string; fromLocationName: string } | null
 }
 
 export interface Stock {
@@ -97,6 +107,7 @@ export interface Stock {
   categoryName: string
   quantity: number
   lastTransferId?: string
+  lastCheckId?: string
   updatedBy?: Actor // absent only on seeded opening stock
   updatedAt: Ts
 }
@@ -179,6 +190,20 @@ export type HistoryEntry = {
       locationName?: string
     }
   | {
+      /** Phase 4: a counted or received quantity differed, or a machine was missing/found/damaged. */
+      type: 'adjustment'
+      source: 'stock_check' | 'receipt'
+      refId: string // stock check id or transfer id
+      refNo: string // SC-2026-0004 or TRF-2026-0009
+      locationName: string
+      expected?: number // category history only
+      counted?: number
+      delta?: number
+      categoryLabel?: string
+      result?: 'missing' | 'found' | 'damaged' // asset history only
+      reason: string
+    }
+  | {
       type: 'repair'
       jobId: string
       jobNo: string
@@ -210,6 +235,7 @@ export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
   in_use: 'In use',
   under_repair: 'Under repair',
   in_storage: 'In storage',
+  missing: 'Missing',
   scrapped: 'Scrapped',
   sold: 'Sold',
 }
@@ -307,6 +333,8 @@ export type NotifyEvent =
   | 'bill_decided'
   | 'disposal_requested'
   | 'disposal_decided'
+  | 'stock_check_submitted'
+  | 'transfer_received'
 export interface AppNotification {
   event: NotifyEvent
   title: string
@@ -439,4 +467,36 @@ export interface MaintenancePlan extends Audit {
   assignee: Assignee | null
   supplierId: string | null
   active: boolean
+}
+
+// ---- Phase 4 A: stock checks (one location each)
+export type StockCheckStatus = 'counting' | 'submitted' | 'confirmed' | 'cancelled'
+export const STOCK_CHECK_STATUS_LABELS: Record<StockCheckStatus, string> = {
+  counting: 'Counting',
+  submitted: 'Waiting for review',
+  confirmed: 'Confirmed',
+  cancelled: 'Cancelled',
+}
+export type AssetCheck = 'present' | 'missing' | 'damaged'
+export interface StockCheck extends Audit {
+  checkNo: string // SC-2026-0004
+  locationId: string
+  locationName: string
+  status: StockCheckStatus
+  /** Snapshot when started: quantity per category, and the machines that were there. */
+  expected: Record<string, number>
+  categories: Record<
+    string,
+    { label: string; itemTypeId: string; itemTypeName: string; categoryName: string }
+  >
+  assets: Record<string, { tag: string; name: string; status: AssetStatus }>
+  /** Filled in by the counter. Categories found that were not expected are added with expected 0. */
+  counted: Record<string, number>
+  assetResults: Record<string, AssetCheck>
+  notes: Record<string, string>
+  submittedBy: Actor | null
+  submittedAt: Ts | null
+  reviewNote: string
+  confirmedBy: Actor | null
+  confirmedAt: Ts | null
 }
