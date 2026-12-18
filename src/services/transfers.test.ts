@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrivalStatus,
+  receiptShort,
+  validateReceipt,
   colomboYear,
   transferNumber,
   validateTransferInput,
@@ -77,5 +79,33 @@ describe('transfer helpers', () => {
       arrivalStatus({ status: 'in_use' }, 'scrap', { outcome: 'sold', buyer: 'X', amount: 1 }),
     ).toBe('sold')
     expect(arrivalStatus({ status: 'scrapped' }, 'b1')).toBe('in_use')
+  })
+})
+
+describe('two-step receipt', () => {
+  const t = { stockQty: { c1: 6 }, assetIds: ['a1', 'a2'] }
+  it('everything arrived needs no note', () => {
+    expect(validateReceipt(t, { stockQty: { c1: 6 }, assetIds: ['a1', 'a2'], note: '' })).toBeNull()
+  })
+  it('a shortfall needs a note', () => {
+    expect(validateReceipt(t, { stockQty: { c1: 4 }, assetIds: ['a1', 'a2'], note: '' })).toMatch(
+      /what happened/,
+    )
+    expect(validateReceipt(t, { stockQty: { c1: 6 }, assetIds: ['a1'], note: '' })).toMatch(
+      /what happened/,
+    )
+    expect(
+      validateReceipt(t, { stockQty: { c1: 4 }, assetIds: ['a1'], note: 'dropped' }),
+    ).toBeNull()
+  })
+  it('refuses more than was sent, fractions and strangers', () => {
+    expect(validateReceipt(t, { stockQty: { c1: 7 }, assetIds: [], note: 'x' })).toMatch(/0 to/)
+    expect(validateReceipt(t, { stockQty: { c1: 1.5 }, assetIds: [], note: 'x' })).toMatch(/whole/)
+    expect(validateReceipt(t, { stockQty: { c1: 6 }, assetIds: ['zz'], note: 'x' })).toMatch(
+      /not on this/,
+    )
+  })
+  it('receiptShort is false before receipt', () => {
+    expect(receiptShort(t as never)).toBe(false)
   })
 })

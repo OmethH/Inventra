@@ -2,6 +2,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDoc,
   runTransaction,
   serverTimestamp,
   type DocumentSnapshot,
@@ -33,6 +34,13 @@ export interface TransferInput {
   reversalOf?: { id: string; transferNo: string }
   /** Moving to Scrap: the disposal request being approved (set by approveDisposal only). */
   disposalId?: string
+}
+
+/** Phase 4 C: two-step when switched on in settings, except Scrap moves and reversals. */
+export async function isTwoStep(input: Pick<TransferInput, 'to' | 'reversalOf'>) {
+  if (input.to.id === SCRAP_ID || input.reversalOf) return false
+  const g = await getDoc(doc(db, 'settings', 'general'))
+  return g.data()?.twoStepTransfers === true
 }
 
 /** Extra reads/writes run inside the transfer's transaction (used by disposal approval). */
@@ -97,6 +105,7 @@ export async function createTransfer(
   if (problem) throw new Error(problem)
   const { from, to } = input
   const settings = await loadSettings()
+  const twoStep = await isTwoStep(input)
 
   return runTransaction(db, async (tx) => {
     // ---- reads (all before any write)
@@ -123,6 +132,10 @@ export async function createTransfer(
       if (a.locationId !== from.id) throw new Error(`${a.assetTag} is not at ${from.name}.`)
       if ((a.status === 'scrapped' || a.status === 'sold') && !input.reversalOf)
         throw new Error(`${a.assetTag} has been disposed of.`)
+      if (a.transit)
+        throw new Error(
+          `${a.assetTag} is still in transit (${a.transit.transferNo}): receive it first.`,
+        )
       lines.push({
         kind: 'asset',
         assetId: snap.id,
@@ -180,7 +193,7 @@ export async function createTransfer(
       reason: input.reason.trim(),
       createdBy: by,
       createdAt: now,
-      status: 'completed',
+      status: twoStep ? 'in_transit' : 'completed',
       ...(input.disposal && to.id === SCRAP_ID ? { disposal: cleanDisposal(input.disposal) } : {}),
       ...(input.reversalOf ? { reversalOf: input.reversalOf } : {}),
       ...(input.disposalId ? { disposalId: input.disposalId } : {}),
@@ -202,6 +215,8 @@ export async function createTransfer(
         locationName: to.name,
         status: arrivalStatus(a, to.id, input.disposal),
         disposal: to.id === SCRAP_ID ? cleanDisposal(input.disposal!) : deleteField(),
+        // two-step: shown at the destination as In transit until received
+        transit: twoStep ? { ...ref, fromLocationName: from.name } : deleteField(),
         lastTransferId: tRef.id,
         updatedBy: by,
         updatedAt: now,
@@ -210,12 +225,19 @@ export async function createTransfer(
     })
     input.stock.forEach((l, i) => {
       const s = src[i].data() as Stock
+      tx.set(doc(collection(db, 'categories', l.categoryId, 'history')), {
+        ...hist,
+        locationIds: [from.id, to.id],
+        quantity: l.quantity,
+        categoryLabel: `${s.itemTypeName} ${s.categoryName}`,
+      })
       tx.update(src[i].ref, {
         quantity: s.quantity - l.quantity,
         lastTransferId: tRef.id,
         updatedBy: by,
         updatedAt: now,
       })
+      if (twoStep) return // the destination's stock goes up on receipt
       tx.set(dst[i].ref, {
         locationId: to.id,
         locationName: to.name,
@@ -228,12 +250,6 @@ export async function createTransfer(
         updatedBy: by,
         updatedAt: now,
       })
-      tx.set(doc(collection(db, 'categories', l.categoryId, 'history')), {
-        ...hist,
-        locationIds: [from.id, to.id],
-        quantity: l.quantity,
-        categoryLabel: `${s.itemTypeName} ${s.categoryName}`,
-      })
     })
     if (original) tx.update(original.ref, { reversedBy: { id: tRef.id, transferNo } })
     hooks?.write(tx, { id: tRef.id, transferNo })
@@ -242,7 +258,7 @@ export async function createTransfer(
       settings,
       {
         event: 'transfer_created',
-        title: `${transferNo}: ${from.name} → ${to.name}`,
+        title: `${transferNo}: ${from.name} → ${to.name}${twoStep ? ' (in transit)' : ''}`,
         body:
           lines.map(lineLabel).join(', ') + (input.reason.trim() ? `. ${input.reason.trim()}` : ''),
         link: `/transfers?open=${tRef.id}`,
@@ -262,6 +278,9 @@ const cleanDisposal = (d: Disposal): Disposal =>
 /** Creates the opposite transfer, linked both ways. Equipment returned from Scrap goes back into use. */
 export async function reverseTransfer(t: Transfer & { id: string }, by: Actor) {
   if (t.reversedBy) throw new Error(`${t.transferNo} has already been reversed.`)
+  if (t.status === 'in_transit') throw new Error('Receive this transfer before reversing it.')
+  if (t.received && receiptShort(t))
+    throw new Error('Part of this transfer did not arrive: make a new transfer for what did.')
   if (t.reversalOf)
     throw new Error('A reversal cannot itself be reversed. Make a new transfer instead.')
   return createTransfer(
@@ -275,4 +294,135 @@ export async function reverseTransfer(t: Transfer & { id: string }, by: Actor) {
     },
     by,
   )
+}
+
+export interface ReceiptInput {
+  /** Quantity that arrived per category (0..sent). */
+  stockQty: Record<string, number>
+  /** Machines that arrived; the others are marked missing. */
+  assetIds: string[]
+  note: string
+}
+
+/** Anything sent that did not arrive. */
+export const receiptShort = (
+  t: Pick<Transfer, 'stockQty' | 'assetIds'>,
+  r = (t as Transfer).received,
+) =>
+  !!r &&
+  (Object.entries(t.stockQty).some(([c, q]) => (r.stockQty[c] ?? 0) < q) ||
+    t.assetIds.some((id) => !r.assetIds.includes(id)))
+
+export function validateReceipt(t: Pick<Transfer, 'stockQty' | 'assetIds'>, r: ReceiptInput) {
+  for (const [c, sent] of Object.entries(t.stockQty)) {
+    const got = r.stockQty[c]
+    if (!Number.isInteger(got) || got < 0 || got > sent)
+      return `Received quantities must be whole numbers from 0 to what was sent (${sent}).`
+  }
+  if (r.assetIds.some((id) => !t.assetIds.includes(id)))
+    return 'That equipment was not on this transfer.'
+  if (receiptShort(t, { ...r, by: null as never, at: null as never }) && !r.note.trim())
+    return 'Say what happened to what did not arrive.'
+  return null
+}
+
+/**
+ * Confirms receipt of a two-step transfer in one transaction (Phase 4 C): what arrived is added to
+ * the destination's stock, machines stop being in transit, a shortfall gets an adjustment history
+ * entry, a machine that did not arrive is marked missing, and admins are notified.
+ */
+export async function receiveTransfer(t: Transfer & { id: string }, r: ReceiptInput, by: Actor) {
+  const err = validateReceipt(t, r)
+  if (err) throw new Error(err)
+  const settings = await loadSettings()
+  await runTransaction(db, async (tx) => {
+    const tRef = doc(db, 'transfers', t.id)
+    const cur = (await tx.get(tRef)).data() as Transfer | undefined
+    if (cur?.status !== 'in_transit') throw new Error('This transfer has already been received.')
+    const cats = Object.keys(t.stockQty).filter((c) => r.stockQty[c] > 0)
+    const dst = await Promise.all(
+      cats.map((c) => tx.get(doc(db, 'stock', stockId(t.toLocationId, c)))),
+    )
+    const assets = await Promise.all(t.assetIds.map((id) => tx.get(doc(db, 'assets', id))))
+    const now = serverTimestamp()
+    const line = (c: string) => t.lines.find((l) => l.kind === 'stock' && l.categoryId === c)
+    tx.update(tRef, {
+      status: 'completed',
+      received: { by, at: now, note: r.note.trim(), stockQty: r.stockQty, assetIds: r.assetIds },
+    })
+    cats.forEach((c, i) => {
+      const l = line(c) as Extract<Transfer['lines'][number], { kind: 'stock' }>
+      tx.set(
+        dst[i].ref,
+        {
+          locationId: t.toLocationId,
+          locationName: t.toLocationName,
+          itemTypeId: l.itemTypeId,
+          itemTypeName: l.itemTypeName,
+          categoryId: c,
+          categoryName: l.categoryName,
+          quantity: ((dst[i].data() as Stock | undefined)?.quantity ?? 0) + r.stockQty[c],
+          lastTransferId: t.id,
+          updatedBy: by,
+          updatedAt: now,
+        },
+        { merge: true },
+      )
+    })
+    for (const [c, sent] of Object.entries(t.stockQty)) {
+      if (r.stockQty[c] >= sent) continue
+      const l = line(c) as Extract<Transfer['lines'][number], { kind: 'stock' }>
+      tx.set(doc(db, 'categories', c, 'history', t.id), {
+        type: 'adjustment',
+        source: 'receipt',
+        refId: t.id,
+        refNo: t.transferNo,
+        locationName: t.toLocationName,
+        locationIds: [t.toLocationId],
+        expected: sent,
+        counted: r.stockQty[c],
+        delta: r.stockQty[c] - sent,
+        categoryLabel: `${l.itemTypeName} ${l.categoryName}`,
+        reason: r.note.trim(),
+        at: now,
+        by,
+      })
+    }
+    assets.forEach((snap) => {
+      const a = snap.data() as Asset | undefined
+      if (!a?.transit) return
+      const arrived = r.assetIds.includes(snap.id)
+      tx.update(snap.ref, {
+        transit: deleteField(),
+        ...(arrived ? {} : { status: 'missing' }),
+        updatedBy: by,
+        updatedAt: now,
+      })
+      if (!arrived)
+        tx.set(doc(db, 'assets', snap.id, 'history', t.id), {
+          type: 'adjustment',
+          source: 'receipt',
+          refId: t.id,
+          refNo: t.transferNo,
+          locationName: t.toLocationName,
+          result: 'missing',
+          reason: r.note.trim(),
+          at: now,
+          by,
+        })
+    })
+    const short = receiptShort(t, { ...r, by, at: null as never })
+    notify(
+      tx,
+      settings,
+      {
+        event: 'transfer_received',
+        title: `${t.transferNo} received at ${t.toLocationName}${short ? ' with a shortfall' : ''}`,
+        body: short ? r.note.trim() : 'Everything arrived.',
+        link: `/transfers?open=${t.id}`,
+        locationIds: [t.fromLocationId, t.toLocationId],
+      },
+      by,
+    )
+  })
 }

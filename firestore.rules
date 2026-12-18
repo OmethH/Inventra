@@ -121,6 +121,17 @@ service cloud.firestore {
       match /history/{hid} {
         allow read: if hasRole('admin') || hasRole('approver')
           || (active() && resource.data.locationIds.hasAny(me().locationIds));
+        // Two-step receipt short of what was sent: one entry per category, id = transfer id.
+        allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'receipt'
+          && hid == request.resource.data.refId && receiptEntryOk(hid, request.resource.data)
+          && id in getAfter(transferPath(hid)).data.stockQty
+          && request.resource.data.locationIds == [getAfter(transferPath(hid)).data.toLocationId]
+          && request.resource.data.expected == getAfter(transferPath(hid)).data.stockQty[id]
+          && request.resource.data.counted == getAfter(transferPath(hid)).data.received.stockQty[id]
+          && request.resource.data.delta == request.resource.data.counted - request.resource.data.expected
+          && request.resource.data.delta < 0 && request.resource.data.categoryLabel is string
+          && request.resource.data.keys().hasOnly(['type', 'source', 'refId', 'refNo', 'locationName', 'locationIds',
+                                                   'expected', 'counted', 'delta', 'categoryLabel', 'reason', 'at', 'by']);
         // Stock check confirmed: one entry per category with a difference, id = check id.
         allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'stock_check'
           && hid == request.resource.data.refId && checkEntryOk(hid, request.resource.data)
@@ -179,7 +190,7 @@ service cloud.firestore {
     function newTransfer(tid) { return !exists(transferPath(tid)) && existsAfter(transferPath(tid)); }
     function stockMovedIn(d, oldQty) {
       let t = getAfter(transferPath(d.lastTransferId)).data;
-      return mover() && newTransfer(d.lastTransferId)
+      return mover() && newTransfer(d.lastTransferId) && t.status == 'completed'
         && t.toLocationId == d.locationId && t.toLocationName == d.locationName
         && d.categoryId in t.stockQty && d.quantity == oldQty + t.stockQty[d.categoryId];
     }
@@ -188,6 +199,16 @@ service cloud.firestore {
       return mover() && newTransfer(d.lastTransferId)
         && t.fromLocationId == d.locationId
         && d.categoryId in t.stockQty && d.quantity == oldQty - t.stockQty[d.categoryId];
+    }
+    // Two-step transfer received (Phase 4 C): what arrived goes into the destination's stock.
+    function stockReceived(d, oldQty) {
+      let t = getAfter(transferPath(d.lastTransferId)).data;
+      return (hasRole('admin') || managerOf(d.locationId))
+        && get(transferPath(d.lastTransferId)).data.status == 'in_transit' && t.status == 'completed'
+        && t.toLocationId == d.locationId && d.categoryId in t.received.stockQty
+        && t.received.stockQty[d.categoryId] > 0
+        && t.received.stockQty[d.categoryId] <= t.stockQty[d.categoryId]
+        && d.quantity == oldQty + t.received.stockQty[d.categoryId];
     }
     // Stock check confirmed (Phase 4 A): the counted difference is applied to the current quantity.
     function stockChecked(d, oldQty) {
@@ -198,11 +219,15 @@ service cloud.firestore {
     // Cheap key checks come first in each branch, so a write never pays for the other branches'
     // document reads (rules allow 20 per transaction).
     match /stock/{id} {
-      allow read: if canSeeLocation(resource.data.locationId);
+      // get: location from the id (codes have no '_'), so a manager may read a not-yet-existing doc
+      // inside a receipt; list: from the data, which queries can prove
+      allow get: if canSeeLocation(id.split('_')[0]);
+      allow list: if canSeeLocation(resource.data.locationId);
       allow create: if validStock(request.resource.data, id) && request.resource.data.quantity > 0
         && ((!('lastTransferId' in request.resource.data) && !('lastCheckId' in request.resource.data)
              && stockAddOk(request.resource.data))
-            || (!('lastCheckId' in request.resource.data) && stockMovedIn(request.resource.data, 0))
+            || (!('lastCheckId' in request.resource.data)
+                && (stockMovedIn(request.resource.data, 0) || stockReceived(request.resource.data, 0)))
             || (!('lastTransferId' in request.resource.data) && 'lastCheckId' in request.resource.data
                 && stockChecked(request.resource.data, 0)));
       allow update: if validStock(request.resource.data, id)
@@ -214,7 +239,8 @@ service cloud.firestore {
              && stockAddOk(request.resource.data))
             || (changes().hasAny(['lastTransferId']) && !changes().hasAny(['lastCheckId'])
                 && (stockMovedIn(request.resource.data, resource.data.quantity)
-                    || stockMovedOut(request.resource.data, resource.data.quantity)))
+                    || stockMovedOut(request.resource.data, resource.data.quantity)
+                    || stockReceived(request.resource.data, resource.data.quantity)))
             || (changes().hasOnly(['quantity', 'lastCheckId', 'updatedBy', 'updatedAt'])
                 && changes().hasAny(['lastCheckId'])
                 && stockChecked(request.resource.data, resource.data.quantity)));
@@ -262,14 +288,31 @@ service cloud.firestore {
     function assetMoved(id, n, o) {
       let t = getAfter(transferPath(n.lastTransferId)).data;
       let disposed = o.status in ['scrapped', 'sold'];
-      return changes().hasOnly(['locationId', 'locationName', 'status', 'disposal', 'lastTransferId',
+      return changes().hasOnly(['locationId', 'locationName', 'status', 'disposal', 'lastTransferId', 'transit',
                                 'updatedBy', 'updatedAt'])
-        && newTransfer(n.lastTransferId) && id in t.assetIds
+        && o.get('transit', null) == null && newTransfer(n.lastTransferId) && id in t.assetIds
+        // two-step: in transit to the destination until received
+        && ((t.status == 'completed' && n.get('transit', null) == null)
+            || (t.status == 'in_transit' && n.transit.transferId == n.lastTransferId
+                && n.transit.transferNo == t.transferNo && n.transit.fromLocationName == t.fromLocationName))
         && t.fromLocationId == o.locationId && t.toLocationId == n.locationId
         && t.toLocationName == n.locationName
         && ((n.locationId == 'scrap' && n.status == t.disposal.outcome && n.disposal == t.disposal)
             || (n.locationId != 'scrap' && !('disposal' in n)
                 && ((disposed && n.status == 'in_use') || (!disposed && n.status == o.status))));
+    }
+    // Two-step receipt (Phase 4 C): stops being in transit; marked missing if it did not arrive.
+    function assetReceived(id, n, o) {
+      return o.get('transit', null) != null && n.get('transit', null) == null
+        && changes().hasOnly(['transit', 'status', 'updatedBy', 'updatedAt'])
+        && assetReceivedBy(id, n, o, getAfter(transferPath(o.transit.transferId)).data);
+    }
+    function assetReceivedBy(id, n, o, t) {
+      return (hasRole('admin') || managerOf(o.locationId))
+        && get(transferPath(o.transit.transferId)).data.status == 'in_transit' && t.status == 'completed'
+        && id in t.assetIds
+        && ((id in t.received.assetIds && n.status == o.status)
+            || (!(id in t.received.assetIds) && n.status == 'missing'));
     }
     function assetPath(id) { return /databases/$(database)/documents/assets/$(id); }
     function assetRepair(id, n, o) {
@@ -316,6 +359,7 @@ service cloud.firestore {
       allow update: if validAsset(request.resource.data) && updateAuditOk()
         // a stock check confirmed in the same transaction (guard-first; Phase 4 A)
         && (assetChecked(id, request.resource.data, resource.data)
+            || assetReceived(id, request.resource.data, resource.data)
             // repairs: an out-of-service report puts it under repair; closing/cancelling returns it
             || ((hasRole('admin') || managerOf(resource.data.locationId))
                 && assetRepair(id, request.resource.data, resource.data))
@@ -335,6 +379,14 @@ service cloud.firestore {
       // Append-only history. Phase 2+ add entry types.
       match /history/{hid} {
         allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
+        // Two-step receipt without this machine: marked missing, id = transfer id.
+        allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'receipt'
+          && hid == request.resource.data.refId && receiptEntryOk(hid, request.resource.data)
+          && id in getAfter(transferPath(hid)).data.assetIds
+          && !(id in getAfter(transferPath(hid)).data.received.assetIds)
+          && request.resource.data.result == 'missing'
+          && request.resource.data.keys().hasOnly(['type', 'source', 'refId', 'refNo', 'locationName', 'result',
+                                                   'reason', 'at', 'by']);
         // Stock check confirmed: one entry per machine with a change, id = check id.
         allow create: if request.resource.data.type == 'adjustment' && request.resource.data.source == 'stock_check'
           && hid == request.resource.data.refId && checkEntryOk(hid, request.resource.data)
@@ -380,7 +432,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['transferNo', 'date', 'fromLocationId', 'fromLocationName', 'toLocationId',
                                'toLocationName', 'locationIds', 'itemTypeIds', 'assetIds', 'stockQty', 'lines',
                                'totalQty', 'reason', 'createdBy', 'createdAt', 'status', 'disposal', 'reversalOf',
-                               'disposalId'])
+                               'disposalId', 'received'])
         && d.transferNo is string && d.transferNo.matches('^TRF-[0-9]{4}-[0-9]{4,}$')
         && d.date == request.time && d.createdAt == request.time && stampedBy(d.createdBy)
         && d.fromLocationId != d.toLocationId && d.locationIds == [d.fromLocationId, d.toLocationId]
@@ -389,7 +441,10 @@ service cloud.firestore {
         && d.toLocationName == get(locPath(d.toLocationId)).data.name
         && d.assetIds is list && d.stockQty is map && d.lines is list && d.itemTypeIds is list
         && d.lines.size() > 0 && d.lines.size() == d.assetIds.size() + d.stockQty.size()
-        && d.totalQty is int && d.reason is string && d.status == 'completed'
+        && d.totalQty is int && d.reason is string && !('received' in d)
+        // two-step (Phase 4 C): never to Scrap, never a reversal
+        && (d.status == 'completed'
+            || (d.status == 'in_transit' && d.toLocationId != 'scrap' && !('reversalOf' in d)))
         // Scrap: an outcome is required going in; items come out only by reversal.
         && ((d.toLocationId == 'scrap' && d.disposal.outcome in ['scrapped', 'sold']
              && (d.disposal.outcome == 'scrapped'
@@ -408,7 +463,19 @@ service cloud.firestore {
         // a reversal must link the original back to it in the same transaction
         && (!('reversalOf' in request.resource.data)
             || getAfter(transferPath(request.resource.data.reversalOf.id)).data.reversedBy.id == id);
-      // The only edit: marking a transfer as reversed, by the reversal created in the same transaction.
+      // Receipt of a two-step transfer by an admin or the destination's manager. Quantities are
+      // checked against what was sent by the stock rules in the same transaction.
+      allow update: if (hasRole('admin') || managerOf(resource.data.toLocationId))
+        && resource.data.status == 'in_transit' && request.resource.data.status == 'completed'
+        && changes().hasOnly(['status', 'received'])
+        && request.resource.data.received.keys().hasOnly(['by', 'at', 'note', 'stockQty', 'assetIds'])
+        && stampedBy(request.resource.data.received.by) && request.resource.data.received.at == request.time
+        && request.resource.data.received.note is string && request.resource.data.received.note.size() <= 1000
+        && request.resource.data.received.stockQty.keys().hasOnly(resource.data.stockQty.keys())
+        && request.resource.data.received.stockQty.size() == resource.data.stockQty.size()
+        && request.resource.data.received.assetIds is list
+        && request.resource.data.received.assetIds.hasOnly(resource.data.assetIds);
+      // Marking a transfer as reversed, by the reversal created in the same transaction.
       allow update: if hasRole('admin') && changes().hasOnly(['reversedBy'])
         && !('reversedBy' in resource.data) && !('reversalOf' in resource.data)
         && newTransfer(request.resource.data.reversedBy.id)
@@ -738,6 +805,13 @@ service cloud.firestore {
     function checkConfirmed(cid) {
       return confirmer() && get(checkPath(cid)).data.status == 'submitted'
         && getAfter(checkPath(cid)).data.status == 'confirmed';
+    }
+    function receiptEntryOk(tid, h) {
+      let t = getAfter(transferPath(tid)).data;
+      return (hasRole('admin') || managerOf(t.toLocationId))
+        && get(transferPath(tid)).data.status == 'in_transit' && t.status == 'completed'
+        && h.refNo == t.transferNo && h.locationName == t.toLocationName
+        && h.reason is string && h.reason.size() <= 1000 && stampedBy(h.by) && h.at == request.time;
     }
     function checkEntryOk(hid, h) {
       let c = getAfter(checkPath(hid)).data;

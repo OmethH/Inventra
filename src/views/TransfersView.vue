@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { receiptShort } from '@/services/transfers'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -60,11 +61,13 @@ const exportRows = () => [
       l.kind === 'stock' ? l.quantity : 1,
       t.reason,
       t.createdBy.name,
-      t.reversedBy
-        ? `Reversed by ${t.reversedBy.transferNo}`
-        : t.reversalOf
-          ? `Reverses ${t.reversalOf.transferNo}`
-          : 'Completed',
+      t.status === 'in_transit'
+        ? 'In transit'
+        : t.reversedBy
+          ? `Reversed by ${t.reversedBy.transferNo}`
+          : t.reversalOf
+            ? `Reverses ${t.reversalOf.transferNo}`
+            : 'Completed',
       t.disposal ? t.disposal.outcome : '',
     ]),
   ),
@@ -182,11 +185,13 @@ function show(id: string) {
       <template #[`item.date`]="{ item }">{{ fmtDate(item.date.toDate()) }}</template>
       <template #[`item.lines`]="{ item }">{{ linesSummary(item.lines) }}</template>
       <template #[`item.status`]="{ item }">
-        <v-chip v-if="item.reversedBy" size="small" color="grey">Reversed</v-chip>
+        <v-chip v-if="item.status === 'in_transit'" size="small" color="info">In transit</v-chip>
+        <v-chip v-else-if="item.reversedBy" size="small" color="grey">Reversed</v-chip>
         <v-chip v-else-if="item.reversalOf" size="small" color="info">Reversal</v-chip>
         <v-chip v-else-if="item.disposal" size="small" color="warning">
           {{ item.disposal.outcome === 'sold' ? 'Sold' : 'Scrapped' }}
         </v-chip>
+        <v-chip v-else-if="receiptShort(item)" size="small" color="warning">Short</v-chip>
         <v-chip v-else size="small" color="success">Completed</v-chip>
       </template>
       <template #no-data>No transfers match.</template>

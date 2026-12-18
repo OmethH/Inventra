@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useAuth } from '@/stores/auth'
 import type { TransferRow } from '@/composables/useTransfers'
-import { reverseTransfer } from '@/services/transfers'
+import { receiptShort, receiveTransfer, reverseTransfer } from '@/services/transfers'
 import { fmtDateTime, fmtLKR, lineLabel } from '@/shared/format'
 
 const props = defineProps<{ transfer: TransferRow | null }>()
@@ -16,8 +16,60 @@ const canReverse = computed(
     auth.hasRole('admin') &&
     props.transfer &&
     !props.transfer.reversedBy &&
-    !props.transfer.reversalOf,
+    !props.transfer.reversalOf &&
+    props.transfer.status !== 'in_transit' &&
+    !receiptShort(props.transfer),
 )
+const inTransit = computed(() => props.transfer?.status === 'in_transit')
+const canReceive = computed(
+  () =>
+    inTransit.value &&
+    (auth.hasRole('admin') ||
+      (auth.hasRole('location_manager') &&
+        !!auth.profile?.locationIds.includes(props.transfer!.toLocationId))),
+)
+// Receive form: everything ticked as arrived by default.
+const receiving = ref(false)
+const got = reactive<{ qty: Record<string, number>; assets: string[]; note: string }>({
+  qty: {},
+  assets: [],
+  note: '',
+})
+watch(
+  [() => props.transfer?.id, open], // each compared on its own: snapshot updates must not wipe the form
+  () => {
+    receiving.value = false
+    error.value = ''
+    const t = props.transfer
+    got.qty = t ? { ...t.stockQty } : {}
+    got.assets = t ? [...t.assetIds] : []
+    got.note = ''
+  },
+)
+const short = computed(
+  () =>
+    !!props.transfer &&
+    receiptShort(props.transfer, {
+      stockQty: got.qty,
+      assetIds: got.assets,
+    } as never),
+)
+async function receive() {
+  busy.value = true
+  error.value = ''
+  try {
+    await receiveTransfer(
+      props.transfer!,
+      { stockQty: { ...got.qty }, assetIds: [...got.assets], note: got.note },
+      auth.actor(),
+    )
+    receiving.value = false
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
 
 async function reverse() {
   const t = props.transfer!
@@ -48,6 +100,24 @@ async function reverse() {
           <strong>{{ transfer.fromLocationName }}</strong> →
           <strong>{{ transfer.toLocationName }}</strong> · by {{ transfer.createdBy.name }}
         </div>
+        <v-alert v-if="inTransit" type="info" variant="tonal" density="compact" class="mb-2">
+          In transit: not yet counted at {{ transfer.toLocationName }} until it is received.
+        </v-alert>
+        <v-alert
+          v-if="transfer.received"
+          :type="receiptShort(transfer) ? 'warning' : 'success'"
+          variant="tonal"
+          density="compact"
+          class="mb-2"
+        >
+          Received by {{ transfer.received.by.name }}
+          <template v-if="transfer.received.at">
+            on {{ fmtDateTime(transfer.received.at.toDate()) }}</template
+          >.
+          <template v-if="receiptShort(transfer)">
+            Not everything arrived: {{ transfer.received.note }}</template
+          >
+        </v-alert>
         <v-alert
           v-if="transfer.disposal"
           type="warning"
@@ -84,7 +154,36 @@ async function reverse() {
             transfer.reversalOf.transferNo
           }}</a>
         </v-alert>
-        <v-list density="compact">
+        <div v-if="receiving">
+          <div class="text-subtitle-2 mb-2">What arrived?</div>
+          <template v-for="(l, i) in transfer.lines" :key="'r' + i">
+            <v-number-input
+              v-if="l.kind === 'stock'"
+              v-model="got.qty[l.categoryId]"
+              :label="`${l.itemTypeName} ${l.categoryName} (sent ${l.quantity})`"
+              :min="0"
+              :max="l.quantity"
+              control-variant="split"
+              density="compact"
+            />
+            <v-checkbox
+              v-else
+              v-model="got.assets"
+              :value="l.assetId"
+              :label="`${lineLabel(l)} arrived`"
+              density="compact"
+              hide-details
+            />
+          </template>
+          <v-textarea
+            v-model="got.note"
+            :label="short ? 'What happened to what did not arrive? (required)' : 'Note (optional)'"
+            rows="2"
+            auto-grow
+            class="mt-2"
+          />
+        </div>
+        <v-list v-else density="compact">
           <v-list-item
             v-for="(l, i) in transfer.lines"
             :key="i"
@@ -107,8 +206,23 @@ async function reverse() {
         >
           Reverse transfer
         </v-btn>
+        <v-btn
+          v-if="canReceive && !receiving"
+          color="primary"
+          variant="flat"
+          prepend-icon="mdi-truck-check"
+          @click="receiving = true"
+        >
+          Receive
+        </v-btn>
         <v-spacer />
-        <v-btn @click="open = false">Close</v-btn>
+        <template v-if="receiving">
+          <v-btn @click="receiving = false">Back</v-btn>
+          <v-btn color="primary" variant="flat" :loading="busy" @click="receive">
+            Confirm received
+          </v-btn>
+        </template>
+        <v-btn v-else @click="open = false">Close</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

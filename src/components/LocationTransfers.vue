@@ -56,7 +56,7 @@ function show(id: string) {
         v-for="i in items"
         :key="i.key"
         :title="i.text"
-        :subtitle="i.t.transferNo"
+        :subtitle="i.t.status === 'in_transit' ? `${i.t.transferNo} · in transit` : i.t.transferNo"
         @click="show(i.t.id)"
       />
     </v-list>

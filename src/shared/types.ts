@@ -147,7 +147,16 @@ export interface Transfer {
   reason: string
   createdBy: Actor
   createdAt: Ts
-  status: 'completed' // Phase 4 adds 'in_transit'
+  /** in_transit (Phase 4 C, two-step): sent, waiting for the destination to confirm receipt. */
+  status: 'completed' | 'in_transit'
+  /** Set on receipt of a two-step transfer: what actually arrived. */
+  received?: {
+    by: Actor
+    at: Ts
+    note: string
+    stockQty: Record<string, number>
+    assetIds: string[]
+  } | null
   reversalOf?: { id: string; transferNo: string }
   reversedBy?: { id: string; transferNo: string }
   disposal?: Disposal

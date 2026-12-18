@@ -193,6 +193,7 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         <v-chip :color="statusColor[item.status]" size="small">{{
           ASSET_STATUS_LABELS[item.status]
         }}</v-chip>
+        <v-chip v-if="item.transit" size="x-small" color="info" class="ml-1">In transit</v-chip>
         <v-chip v-if="pendingIds.has(item.id)" size="x-small" color="warning" class="ml-1">
           Disposal pending
         </v-chip>

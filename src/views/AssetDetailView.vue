@@ -171,6 +171,9 @@ const details = computed(() => {
         <div class="mr-auto">
           <h1 class="text-h5">{{ asset.assetTag }} · {{ asset.name }}</h1>
           <v-chip size="small" class="mt-1">{{ ASSET_STATUS_LABELS[asset.status] }}</v-chip>
+          <v-chip v-if="asset.transit" size="small" color="info" class="mt-1 ml-1">
+            In transit ({{ asset.transit.transferNo }} from {{ asset.transit.fromLocationName }})
+          </v-chip>
           <v-chip
             v-if="pendingDisposals.length"
             size="small"
