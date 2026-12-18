@@ -79,7 +79,8 @@ export interface Asset extends Audit {
   purchaseDate: string | null // YYYY-MM-DD
   purchaseCost: number | null // LKR
   warrantyEndDate: string | null
-  supplierId: string | null // plain value until Phase 3 suppliers
+  supplierId: string | null // suppliers/{id}
+  supplierName?: string | null
   photos: string[]
   notes: string
   disposal?: Disposal
@@ -145,7 +146,8 @@ export interface Transfer {
 export interface Purchase {
   date: string | null // YYYY-MM-DD
   cost: number | null // LKR, total for the quantity
-  supplier: string | null // free text until Phase 3
+  supplier: string | null // supplier name (free text before Phase 3)
+  supplierId?: string | null
 }
 
 export type HistoryEntry = {
@@ -164,6 +166,17 @@ export type HistoryEntry = {
       quantity?: number // category history only
       categoryLabel?: string // e.g. "Dumbbell 10 kg"
       disposal?: Disposal
+    }
+  | {
+      type: 'bill'
+      billId: string
+      billNo: string
+      supplierName: string
+      approvedBy: string
+      approverDesignation: string
+      quantity?: number // category history only
+      categoryLabel?: string
+      locationName?: string
     }
   | {
       type: 'repair'
@@ -277,7 +290,15 @@ export interface JobLogEntry {
 }
 
 // ---- notifications (in-app; see DECISIONS)
-export type NotifyEvent = 'transfer_created' | 'job_reported' | 'job_assigned' | 'job_closed'
+export type NotifyEvent =
+  | 'transfer_created'
+  | 'job_reported'
+  | 'job_assigned'
+  | 'job_closed'
+  | 'bill_uploaded'
+  | 'bill_decided'
+  | 'disposal_requested'
+  | 'disposal_decided'
 export interface AppNotification {
   event: NotifyEvent
   title: string
@@ -288,7 +309,98 @@ export interface AppNotification {
   createdBy: Actor
   createdAt: Ts
 }
-export type NotifyRecipient = 'admin' | 'approver' | 'location_manager' | 'technician'
+export type NotifyRecipient = 'admin' | 'approver' | 'location_manager' | 'technician' | 'requester'
 export interface NotificationSettings {
   events: Record<NotifyEvent, { recipients: NotifyRecipient[]; emails: string[] }>
+}
+
+// ---- Phase 3: suppliers, bills, disposals
+export type SupplyKind = 'equipment' | 'parts' | 'servicing'
+export const SUPPLY_LABELS: Record<SupplyKind, string> = {
+  equipment: 'Equipment',
+  parts: 'Parts',
+  servicing: 'Servicing',
+}
+export interface Supplier extends Audit {
+  name: string
+  contactPerson: string
+  phone: string
+  email: string
+  address: string
+  supplies: SupplyKind[]
+  notes: string
+  active: boolean
+}
+/** An approval or rejection is stamped with the approver's own profile (CLAUDE.md rule 7). */
+export interface ApproverStamp extends Actor {
+  designation: string
+}
+export interface BillFile {
+  name: string
+  type: string
+  size: number
+  chunks: number
+}
+export interface BillStockLine {
+  categoryId: string
+  locationId: string
+  quantity: number
+  label: string // "Dumbbell 10 kg"
+  locationName: string
+}
+export type BillStatus = 'pending_approval' | 'approved' | 'rejected' | 'withdrawn'
+export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
+  pending_approval: 'Pending approval',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+}
+export interface Bill extends Audit {
+  billNo: string
+  supplierId: string
+  supplierName: string
+  supplierBillNo: string
+  billDate: string // YYYY-MM-DD
+  amount: number // LKR
+  narration: string
+  file: BillFile | null
+  linkedAssetIds: string[]
+  linkedStockLines: BillStockLine[]
+  /** categoryId_locationId → quantity, for the rules. */
+  stockKeys: Record<string, number>
+  status: BillStatus
+  approval: { by: ApproverStamp; at: Ts; note: string } | null
+  rejection: { by: ApproverStamp; at: Ts; reason: string } | null
+  decisionCount: number
+}
+export interface BillDecision {
+  status: 'approved' | 'rejected'
+  by: ApproverStamp
+  at: Ts
+  note: string
+}
+export type DisposalStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export const DISPOSAL_STATUS_LABELS: Record<DisposalStatus, string> = {
+  pending: 'Pending approval',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+}
+export interface DisposalRequest extends Audit {
+  kind: 'asset' | 'stock'
+  assetId: string | null
+  categoryId: string | null
+  quantity: number | null
+  itemTypeId: string
+  itemLabel: string
+  fromLocationId: string
+  fromLocationName: string
+  outcome: 'scrapped' | 'sold'
+  buyer: string | null
+  amount: number | null
+  reason: string
+  status: DisposalStatus
+  decision: { by: ApproverStamp; at: Ts; note: string } | null
+  transferId: string | null
+  transferNo: string | null
 }

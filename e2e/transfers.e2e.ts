@@ -204,26 +204,15 @@ describe('transfers (live rules, real service code)', () => {
     )
   })
 
-  it('disposes to Scrap with an outcome, and a reversal puts it back in use', async () => {
+  it('refuses a direct move to Scrap: it needs an approved disposal (Phase 3)', async () => {
     const sold = { outcome: 'sold' as const, buyer: 'Gym Bros Ltd', amount: 25000 }
-    const { id } = await move({
-      to: SCRAP,
-      assetIds: ['zze-a3'],
-      stock: [{ categoryId: CATS[3], quantity: 1 }],
-      disposal: sold,
-    })
-    const a = await asset('zze-a3')
-    expect(a).toMatchObject({ locationId: 'scrap', status: 'sold', disposal: sold })
-    expect(await stockQty('scrap', CATS[3])).toBe(1)
-    await expect(move({ from: SCRAP, to: L1, assetIds: ['zze-a3'] })).rejects.toThrow(
-      /only by reversing/,
+    await expect(move({ to: SCRAP, assetIds: ['zze-a3'], disposal: sold })).rejects.toThrow(
+      /approval/,
     )
-
-    const r = await reverseTransfer(await transfer(id), by)
-    madeTransfers.push(r.id)
-    const back = await asset('zze-a3')
-    expect(back.locationId).toBe(L1.id)
-    expect(back.status).toBe('in_use')
-    expect(back.disposal).toBeUndefined()
+    // bypassing the app's check with a made-up request id: the rules refuse it
+    await expect(
+      move({ to: SCRAP, assetIds: ['zze-a3'], disposal: sold, disposalId: 'not-a-request' }),
+    ).rejects.toThrow(/permission|insufficient/i)
+    expect((await asset('zze-a3')).locationId).toBe(L1.id)
   })
 })

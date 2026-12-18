@@ -20,6 +20,10 @@ export const DEFAULT_SETTINGS: NotificationSettings = {
     job_reported: { recipients: ['admin'], emails: [] },
     job_assigned: { recipients: ['technician', 'location_manager'], emails: [] },
     job_closed: { recipients: ['location_manager'], emails: [] },
+    bill_uploaded: { recipients: ['approver'], emails: [] },
+    bill_decided: { recipients: ['requester'], emails: [] },
+    disposal_requested: { recipients: ['approver'], emails: [] },
+    disposal_decided: { recipients: ['requester'], emails: [] },
   },
 }
 export const EVENT_LABELS: Record<NotifyEvent, string> = {
@@ -27,12 +31,17 @@ export const EVENT_LABELS: Record<NotifyEvent, string> = {
   job_reported: 'Repair job reported',
   job_assigned: 'Job assigned',
   job_closed: 'Job closed',
+  bill_uploaded: 'Bill uploaded',
+  bill_decided: 'Bill approved or rejected',
+  disposal_requested: 'Disposal requested',
+  disposal_decided: 'Disposal approved or rejected',
 }
 export const RECIPIENT_LABELS: Record<NotifyRecipient, string> = {
   admin: 'Admins',
   approver: 'Approvers',
   location_manager: 'Managers of the locations involved',
   technician: 'The assigned technician',
+  requester: 'Who uploaded / requested it',
 }
 
 export async function loadSettings(): Promise<NotificationSettings> {
@@ -44,12 +53,13 @@ export async function loadSettings(): Promise<NotificationSettings> {
 /** Audience keys: role names, user ids, location ids (= managers of that location). Max 30. */
 export function audienceFor(
   recipients: NotifyRecipient[],
-  ctx: { locationIds: string[]; assigneeId?: string | null },
+  ctx: { locationIds: string[]; assigneeId?: string | null; requesterId?: string | null },
 ): string[] {
   const keys = recipients.flatMap((r) => {
     if (r === 'admin') return ['admin', 'super_admin']
     if (r === 'approver') return ['approver']
     if (r === 'location_manager') return ctx.locationIds.filter((l) => l !== SCRAP_ID)
+    if (r === 'requester') return ctx.requesterId ? [ctx.requesterId] : []
     return ctx.assigneeId ? [ctx.assigneeId] : []
   })
   return [...new Set(keys)].slice(0, 30)
@@ -69,6 +79,7 @@ export interface NotifyInput {
   link: string
   locationIds: string[]
   assigneeId?: string | null
+  requesterId?: string | null
 }
 
 /** Queues the in-app notification inside the caller's transaction. No recipients → nothing written. */

@@ -5,6 +5,7 @@ import {
   runTransaction,
   serverTimestamp,
   type DocumentSnapshot,
+  type Transaction,
 } from 'firebase/firestore'
 import { db } from '@/firebase'
 import { loadSettings, notify } from '@/services/notify'
@@ -30,6 +31,14 @@ export interface TransferInput {
   disposal?: Disposal
   /** Set by reverseTransfer only. */
   reversalOf?: { id: string; transferNo: string }
+  /** Moving to Scrap: the disposal request being approved (set by approveDisposal only). */
+  disposalId?: string
+}
+
+/** Extra reads/writes run inside the transfer's transaction (used by disposal approval). */
+export interface TransferHooks {
+  read(tx: Transaction): Promise<void>
+  write(tx: Transaction, t: { id: string; transferNo: string }): void
 }
 
 /** `TRF-2026-0001` */
@@ -53,7 +62,7 @@ export function validateTransferInput(t: TransferInput): string | null {
   if (t.from.id === SCRAP_ID && !t.reversalOf)
     return 'Items leave Scrap only by reversing the transfer that put them there.'
   if (t.to.id === SCRAP_ID) {
-    // TODO(Phase 3): moving to Scrap becomes a disposal request that an approver must approve.
+    if (!t.disposalId) return 'Moving to Scrap needs approval: send a disposal request instead.'
     const d = t.disposal
     if (!d) return 'Moving to Scrap needs an outcome (scrapped or sold).'
     if (d.outcome === 'sold') {
@@ -82,6 +91,7 @@ export function arrivalStatus(asset: Pick<Asset, 'status'>, toId: string, dispos
 export async function createTransfer(
   input: TransferInput,
   by: Actor,
+  hooks?: TransferHooks,
 ): Promise<{ id: string; transferNo: string }> {
   const problem = validateTransferInput(input)
   if (problem) throw new Error(problem)
@@ -103,6 +113,7 @@ export async function createTransfer(
     const original = input.reversalOf
       ? await tx.get(doc(db, 'transfers', input.reversalOf.id))
       : null
+    await hooks?.read(tx)
 
     // ---- checks against current data
     const lines: TransferLine[] = []
@@ -172,6 +183,7 @@ export async function createTransfer(
       status: 'completed',
       ...(input.disposal && to.id === SCRAP_ID ? { disposal: cleanDisposal(input.disposal) } : {}),
       ...(input.reversalOf ? { reversalOf: input.reversalOf } : {}),
+      ...(input.disposalId ? { disposalId: input.disposalId } : {}),
     })
 
     const hist = {
@@ -224,6 +236,7 @@ export async function createTransfer(
       })
     })
     if (original) tx.update(original.ref, { reversedBy: { id: tRef.id, transferNo } })
+    hooks?.write(tx, { id: tRef.id, transferNo })
     notify(
       tx,
       settings,

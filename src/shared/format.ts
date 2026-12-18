@@ -43,6 +43,13 @@ export function historyText(h: HistoryEntry): string {
       .filter(Boolean)
       .join(' ')
   }
+  if (h.type === 'bill') {
+    const who = h.approverDesignation ? `${h.approvedBy} (${h.approverDesignation})` : h.approvedBy
+    const what = h.quantity
+      ? `${h.quantity} x ${h.categoryLabel} at ${h.locationName} purchased`
+      : 'Purchased'
+    return `${day}: ${what} from ${h.supplierName}. Bill ${h.billNo} approved by ${who}`
+  }
   if (h.type === 'repair') {
     const what = h.quantity ? `${h.quantity} x ${h.categoryLabel} repaired` : 'Repaired'
     const work = h.workDone.trim().replace(/[.\s]+$/, '')

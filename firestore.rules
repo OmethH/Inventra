@@ -23,6 +23,14 @@ service cloud.firestore {
         && d.createdBy == resource.data.createdBy && d.createdAt == resource.data.createdAt;
     }
     function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    // Approvals (CLAUDE.md rule 7): the approver's own name and designation from their profile.
+    function approverStamp(by) {
+      return by.keys().hasOnly(['id', 'name', 'role', 'designation']) && by.id == request.auth.uid
+        && by.name == me().name && by.designation == me().designation && by.role in me().roles
+        && hasRole('approver');
+    }
+    // Moves made by approving a disposal are carried out by the approver.
+    function mover() { return hasRole('admin') || hasRole('approver'); }
 
     // ---- users
     function validUser(d) {
@@ -113,10 +121,20 @@ service cloud.firestore {
       match /history/{hid} {
         allow read: if hasRole('admin') || hasRole('approver')
           || (active() && resource.data.locationIds.hasAny(me().locationIds));
-        allow create: if hasRole('admin') && request.resource.data.type in ['added', 'transfer']
+        allow create: if (hasRole('admin') || (hasRole('approver') && request.resource.data.type == 'transfer'
+                                               && newTransfer(request.resource.data.transferId)))
+          && request.resource.data.type in ['added', 'transfer']
           && stampedBy(request.resource.data.by) && request.resource.data.at == request.time
           && request.resource.data.locationIds is list && request.resource.data.locationIds.size() > 0
           && request.resource.data.quantity is int && request.resource.data.quantity > 0;
+        // Bill approved: one entry per stock line, id = billId_locationId.
+        allow create: if billEntryOk(request.resource.data.billId, request.resource.data)
+          && request.resource.data.locationIds is list && request.resource.data.locationIds.size() == 1
+          && hid == request.resource.data.billId + '_' + request.resource.data.locationIds[0]
+          && (id + '_' + request.resource.data.locationIds[0]) in getAfter(billPath(request.resource.data.billId)).data.stockKeys
+          && request.resource.data.quantity == getAfter(billPath(request.resource.data.billId)).data.stockKeys[id + '_' + request.resource.data.locationIds[0]]
+          && request.resource.data.keys().hasOnly(['type', 'at', 'by', 'billId', 'billNo', 'supplierName', 'approvedBy',
+                                                   'approverDesignation', 'quantity', 'categoryLabel', 'locationName', 'locationIds']);
         allow create: if repairEntryOk(hid, request.resource.data)
           && getAfter(jobPath(hid)).data.categoryId == id
           && request.resource.data.quantity == getAfter(jobPath(hid)).data.quantity
@@ -150,13 +168,13 @@ service cloud.firestore {
     function newTransfer(tid) { return !exists(transferPath(tid)) && existsAfter(transferPath(tid)); }
     function stockMovedIn(d, oldQty) {
       let t = getAfter(transferPath(d.lastTransferId)).data;
-      return hasRole('admin') && newTransfer(d.lastTransferId)
+      return mover() && newTransfer(d.lastTransferId)
         && t.toLocationId == d.locationId && t.toLocationName == d.locationName
         && d.categoryId in t.stockQty && d.quantity == oldQty + t.stockQty[d.categoryId];
     }
     function stockMovedOut(d, oldQty) {
       let t = getAfter(transferPath(d.lastTransferId)).data;
-      return hasRole('admin') && newTransfer(d.lastTransferId)
+      return mover() && newTransfer(d.lastTransferId)
         && t.fromLocationId == d.locationId
         && d.categoryId in t.stockQty && d.quantity == oldQty - t.stockQty[d.categoryId];
     }
@@ -178,7 +196,8 @@ service cloud.firestore {
 
     // ---- counters for reference numbers: only ever +1, written inside the transaction that uses the number.
     function counterUser(id) {
-      return hasRole('admin') || (id.matches('^job-[0-9]{4}$') && hasRole('location_manager'));
+      return hasRole('admin') || (id.matches('^job-[0-9]{4}$') && hasRole('location_manager'))
+        || (id.matches('^transfer-[0-9]{4}$') && hasRole('approver'));
     }
     match /counters/{id} {
       allow read: if counterUser(id);
@@ -200,7 +219,7 @@ service cloud.firestore {
     function validAsset(d) {
       return d.keys().hasOnly(['assetTag', 'itemTypeId', 'itemTypeName', 'name', 'brand', 'model', 'serialNo',
                                'locationId', 'locationName', 'status', 'condition', 'purchaseDate',
-                               'purchaseCost', 'warrantyEndDate', 'supplierId', 'photos', 'notes', 'disposal',
+                               'purchaseCost', 'warrantyEndDate', 'supplierId', 'supplierName', 'photos', 'notes', 'disposal',
                                'lastTransferId', 'lastJobId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && d.assetTag is string && d.itemTypeId is string && d.itemTypeName is string
         && d.name is string && d.name.size() > 0
@@ -209,6 +228,7 @@ service cloud.firestore {
         && d.status in ['in_use', 'under_repair', 'in_storage', 'scrapped', 'sold']
         && d.condition is string && d.notes is string && d.photos is list
         && optString(d.purchaseDate) && optString(d.warrantyEndDate) && optString(d.supplierId)
+        && (!('supplierName' in d) || optString(d.supplierName))
         && (d.purchaseCost == null || (d.purchaseCost is number && d.purchaseCost >= 0));
     }
     function assetMoved(id, n, o) {
@@ -251,6 +271,9 @@ service cloud.firestore {
       allow update: if (hasRole('admin') || managerOf(resource.data.locationId))
         && validAsset(request.resource.data) && updateAuditOk()
         && assetRepair(id, request.resource.data, resource.data);
+      // Approving a disposal moves the asset to Scrap.
+      allow update: if hasRole('approver') && validAsset(request.resource.data) && updateAuditOk()
+        && assetMoved(id, request.resource.data, resource.data);
       allow update: if hasRole('admin') && validAsset(request.resource.data) && updateAuditOk()
         && ((!changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName',
                                 'disposal', 'lastTransferId', 'lastJobId'])
@@ -263,8 +286,15 @@ service cloud.firestore {
       // Append-only history. Phase 2+ add entry types.
       match /history/{hid} {
         allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
-        allow create: if hasRole('admin') && request.resource.data.type in ['added', 'transfer']
+        allow create: if (hasRole('admin') || (hasRole('approver') && request.resource.data.type == 'transfer'
+                                               && newTransfer(request.resource.data.transferId)))
+          && request.resource.data.type in ['added', 'transfer']
           && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        // Bill approved: one entry per linked asset, id = billId.
+        allow create: if billEntryOk(hid, request.resource.data) && request.resource.data.billId == hid
+          && id in getAfter(billPath(hid)).data.linkedAssetIds
+          && request.resource.data.keys().hasOnly(['type', 'at', 'by', 'billId', 'billNo', 'supplierName',
+                                                   'approvedBy', 'approverDesignation']);
         allow create: if repairEntryOk(hid, request.resource.data)
           && getAfter(jobPath(hid)).data.assetId == id
           && request.resource.data.keys().hasOnly(['type', 'at', 'by', 'jobId', 'jobNo', 'repairer', 'workDone', 'cost']);
@@ -291,7 +321,8 @@ service cloud.firestore {
     function validTransfer(d) {
       return d.keys().hasOnly(['transferNo', 'date', 'fromLocationId', 'fromLocationName', 'toLocationId',
                                'toLocationName', 'locationIds', 'itemTypeIds', 'assetIds', 'stockQty', 'lines',
-                               'totalQty', 'reason', 'createdBy', 'createdAt', 'status', 'disposal', 'reversalOf'])
+                               'totalQty', 'reason', 'createdBy', 'createdAt', 'status', 'disposal', 'reversalOf',
+                               'disposalId'])
         && d.transferNo is string && d.transferNo.matches('^TRF-[0-9]{4}-[0-9]{4,}$')
         && d.date == request.time && d.createdAt == request.time && stampedBy(d.createdBy)
         && d.fromLocationId != d.toLocationId && d.locationIds == [d.fromLocationId, d.toLocationId]
@@ -311,7 +342,11 @@ service cloud.firestore {
     match /transfers/{id} {
       allow read: if hasRole('admin') || hasRole('approver')
         || (active() && resource.data.locationIds.hasAny(me().locationIds));
-      allow create: if hasRole('admin') && validTransfer(request.resource.data)
+      // Moving to Scrap only happens by an approver approving a disposal request (Phase 3).
+      allow create: if validTransfer(request.resource.data)
+        && ((request.resource.data.toLocationId != 'scrap' && hasRole('admin')
+             && !('disposalId' in request.resource.data))
+            || (request.resource.data.toLocationId == 'scrap' && disposalOk(request.resource.data, id)))
         // a reversal must link the original back to it in the same transaction
         && (!('reversalOf' in request.resource.data)
             || getAfter(transferPath(request.resource.data.reversalOf.id)).data.reversedBy.id == id);
@@ -367,7 +402,8 @@ service cloud.firestore {
     function jobMove(id, o, n) {
       let worker = hasRole('admin') || (active() && o.assigneeId == request.auth.uid);
       return (hasRole('admin') && o.status in ['reported', 'assigned'] && n.status == 'assigned'
-              && jobFields(['assignedTo', 'assigneeId', 'assignedAt'])
+              && jobFields(['assignedTo', 'assigneeId', 'assignedAt', 'supplierId'])
+              && (n.supplierId == null || exists(/databases/$(database)/documents/suppliers/$(n.supplierId)))
               && n.assignedTo != null && n.assignedAt == request.time
               && (n.assigneeId == null || 'technician' in get(/databases/$(database)/documents/users/$(n.assigneeId)).data.roles))
         || (worker && ((o.status == 'assigned' && n.status == 'in_progress')
@@ -448,7 +484,8 @@ service cloud.firestore {
       allow read: if active() && resource.data.audience.hasAny(myAudience());
       allow create: if active()
         && request.resource.data.keys().hasOnly(['event', 'title', 'body', 'link', 'audience', 'createdBy', 'createdAt'])
-        && request.resource.data.event in ['transfer_created', 'job_reported', 'job_assigned', 'job_closed']
+        && request.resource.data.event in ['transfer_created', 'job_reported', 'job_assigned', 'job_closed',
+                                           'bill_uploaded', 'bill_decided', 'disposal_requested', 'disposal_decided']
         && request.resource.data.title is string && request.resource.data.title.size() <= 200
         && request.resource.data.body is string && request.resource.data.body.size() <= 1000
         && request.resource.data.link is string && request.resource.data.link.matches('^/[a-z].*')
@@ -464,6 +501,161 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['readIds', 'allReadAt'])
         && request.resource.data.readIds is list && request.resource.data.readIds.size() <= 200
         && (request.resource.data.allReadAt == null || request.resource.data.allReadAt is timestamp);
+    }
+
+    // ---- suppliers (Phase 3)
+    function validSupplier(d) {
+      return d.keys().hasOnly(['name', 'contactPerson', 'phone', 'email', 'address', 'supplies', 'notes', 'active',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 200
+        && d.contactPerson is string && d.phone is string && d.email is string && d.address is string
+        && d.supplies is list && d.supplies.hasOnly(['equipment', 'parts', 'servicing'])
+        && d.notes is string && d.active is bool;
+    }
+    match /suppliers/{id} {
+      allow read: if active();
+      allow create: if hasRole('admin') && validSupplier(request.resource.data) && createAuditOk();
+      allow update: if hasRole('admin') && validSupplier(request.resource.data) && updateAuditOk();
+      allow delete: if false; // deactivate instead
+    }
+
+    // ---- bills (Phase 3). Admins upload; while pending (or after a rejection) the uploader may edit,
+    // resubmit or withdraw. Only approvers decide, stamped with their own name and designation;
+    // each decision is kept in bills/{id}/decisions/{decisionCount}. Approved bills never change.
+    function billPath(id) { return /databases/$(database)/documents/bills/$(id); }
+    function validBill(d) {
+      return d.keys().hasOnly(['billNo', 'supplierId', 'supplierName', 'supplierBillNo', 'billDate', 'amount',
+                               'narration', 'file', 'linkedAssetIds', 'linkedStockLines', 'stockKeys', 'status',
+                               'approval', 'rejection', 'decisionCount',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.billNo is string && d.billNo.matches('^BILL-[0-9]{4}-[0-9]{4,}$')
+        && d.supplierId is string && d.supplierName is string && d.supplierBillNo is string
+        && d.billDate is string && d.billDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.amount is number && d.amount >= 0 && d.narration is string
+        && (d.file == null || (d.file.keys().hasOnly(['name', 'type', 'size', 'chunks'])
+                               && d.file.size is int && d.file.size <= 10485760
+                               && d.file.chunks is int && d.file.chunks <= 12
+                               && d.file.type in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']))
+        && d.linkedAssetIds is list && d.linkedStockLines is list && d.stockKeys is map
+        && d.linkedStockLines.size() == d.stockKeys.size()
+        && d.status in ['pending_approval', 'approved', 'rejected', 'withdrawn'] && d.decisionCount is int;
+    }
+    function decided(id, d) {
+      return getAfter(/databases/$(database)/documents/bills/$(id)/decisions/$(string(d.decisionCount))).data.status == d.status;
+    }
+    // A bill-approval history line, written in the same batch as the approval.
+    function billEntryOk(bid, h) {
+      let b = getAfter(billPath(bid)).data;
+      return h.type == 'bill' && get(billPath(bid)).data.status == 'pending_approval' && b.status == 'approved'
+        && h.billNo == b.billNo && h.supplierName == b.supplierName
+        && h.approvedBy == b.approval.by.name && h.approverDesignation == b.approval.by.designation
+        && stampedBy(h.by) && h.at == request.time;
+    }
+    match /bills/{id} {
+      allow read: if hasRole('admin') || hasRole('approver');
+      allow create: if hasRole('admin') && validBill(request.resource.data) && createAuditOk()
+        && request.resource.data.status == 'pending_approval' && request.resource.data.approval == null
+        && request.resource.data.rejection == null && request.resource.data.decisionCount == 0
+        && exists(/databases/$(database)/documents/suppliers/$(request.resource.data.supplierId));
+      // Uploader: edit / resubmit / withdraw while not approved.
+      allow update: if hasRole('admin') && resource.data.createdBy.id == request.auth.uid
+        && resource.data.status in ['pending_approval', 'rejected']
+        && validBill(request.resource.data) && updateAuditOk()
+        && request.resource.data.status in ['pending_approval', 'withdrawn']
+        && !changes().hasAny(['billNo', 'approval', 'decisionCount'])
+        && (!changes().hasAny(['rejection']) || request.resource.data.rejection == null);
+      // Approver: approve or reject a pending bill.
+      allow update: if resource.data.status == 'pending_approval' && validBill(request.resource.data)
+        && updateAuditOk() && request.resource.data.decisionCount == resource.data.decisionCount + 1
+        && decided(id, request.resource.data)
+        && ((request.resource.data.status == 'approved'
+             && changes().hasOnly(['status', 'approval', 'decisionCount', 'updatedBy', 'updatedAt'])
+             && approverStamp(request.resource.data.approval.by)
+             && request.resource.data.approval.at == request.time && request.resource.data.approval.note is string)
+            || (request.resource.data.status == 'rejected'
+             && changes().hasOnly(['status', 'rejection', 'decisionCount', 'updatedBy', 'updatedAt'])
+             && approverStamp(request.resource.data.rejection.by)
+             && request.resource.data.rejection.at == request.time
+             && request.resource.data.rejection.reason is string && request.resource.data.rejection.reason.size() > 0));
+      allow delete: if false;
+
+      match /decisions/{n} {
+        allow read: if hasRole('admin') || hasRole('approver');
+        allow create: if n == string(getAfter(billPath(id)).data.decisionCount)
+          && request.resource.data.keys().hasOnly(['status', 'by', 'at', 'note'])
+          && request.resource.data.status == getAfter(billPath(id)).data.status
+          && approverStamp(request.resource.data.by) && request.resource.data.at == request.time
+          && request.resource.data.note is string;
+        allow update, delete: if false;
+      }
+      // The bill file in binary chunks (no Cloud Storage on the free plan). The uploader replaces
+      // them while the bill is not approved.
+      match /chunks/{n} {
+        allow read: if hasRole('admin') || hasRole('approver');
+        allow create: if hasRole('admin') && get(billPath(id)).data.createdBy.id == request.auth.uid
+          && get(billPath(id)).data.status in ['pending_approval', 'rejected']
+          && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is bytes
+          && request.resource.data.data.size() <= 950000
+          && n.matches('^[0-9]+$') && int(n) < get(billPath(id)).data.file.chunks;
+        allow delete: if hasRole('admin') && get(billPath(id)).data.createdBy.id == request.auth.uid
+          && get(billPath(id)).data.status in ['pending_approval', 'rejected'];
+        allow update: if false;
+      }
+    }
+
+    // ---- disposals (Phase 3): moving to Scrap is a request an approver approves; approval runs
+    // the transfer to Scrap in the same transaction.
+    function disposalPath(id) { return /databases/$(database)/documents/disposals/$(id); }
+    function validDisposal(d) {
+      return d.keys().hasOnly(['kind', 'assetId', 'categoryId', 'quantity', 'itemTypeId', 'itemLabel',
+                               'fromLocationId', 'fromLocationName', 'outcome', 'buyer', 'amount', 'reason',
+                               'status', 'decision', 'transferId', 'transferNo',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.kind in ['asset', 'stock'] && d.itemTypeId is string && d.itemLabel is string
+        && d.fromLocationId is string && d.fromLocationId != 'scrap' && d.fromLocationName is string
+        && d.outcome in ['scrapped', 'sold'] && d.reason is string
+        && (d.outcome == 'scrapped' || (d.buyer is string && d.buyer.size() > 0 && d.amount is number && d.amount >= 0))
+        && d.status in ['pending', 'approved', 'rejected', 'withdrawn']
+        && ((d.kind == 'asset' && d.assetId is string && d.categoryId == null && d.quantity == null)
+            || (d.kind == 'stock' && d.assetId == null && d.categoryId is string && d.quantity is int && d.quantity > 0));
+    }
+    // The transfer to Scrap made when its disposal goes pending -> approved in this transaction.
+    function disposalOk(t, tid) {
+      let x = getAfter(disposalPath(t.disposalId)).data;
+      return hasRole('approver') && get(disposalPath(t.disposalId)).data.status == 'pending'
+        && x.status == 'approved' && x.transferId == tid
+        && t.fromLocationId == x.fromLocationId && t.disposal.outcome == x.outcome
+        && (x.outcome == 'scrapped' || (t.disposal.buyer == x.buyer && t.disposal.amount == x.amount))
+        && (x.kind == 'asset'
+              ? (t.assetIds == [x.assetId] && t.stockQty.size() == 0)
+              : (t.assetIds.size() == 0 && t.stockQty.keys() == [x.categoryId] && t.stockQty[x.categoryId] == x.quantity));
+    }
+    match /disposals/{id} {
+      allow read: if hasRole('admin') || hasRole('approver') || managerOf(resource.data.fromLocationId);
+      allow create: if hasRole('admin') && validDisposal(request.resource.data) && createAuditOk()
+        && request.resource.data.status == 'pending' && request.resource.data.decision == null
+        && request.resource.data.transferId == null && request.resource.data.transferNo == null
+        && request.resource.data.fromLocationName == get(locPath(request.resource.data.fromLocationId)).data.name
+        && (request.resource.data.kind == 'stock'
+            || (get(assetPath(request.resource.data.assetId)).data.locationId == request.resource.data.fromLocationId
+                && !(get(assetPath(request.resource.data.assetId)).data.status in ['scrapped', 'sold'])));
+      // Requester (any admin) may withdraw a pending request.
+      allow update: if hasRole('admin') && resource.data.status == 'pending'
+        && request.resource.data.status == 'withdrawn' && validDisposal(request.resource.data) && updateAuditOk()
+        && changes().hasOnly(['status', 'updatedBy', 'updatedAt']);
+      // Approver decides. Approve: the transfer to Scrap is created in the same transaction.
+      allow update: if resource.data.status == 'pending' && validDisposal(request.resource.data) && updateAuditOk()
+        && approverStamp(request.resource.data.decision.by) && request.resource.data.decision.at == request.time
+        && request.resource.data.decision.keys().hasOnly(['by', 'at', 'note'])
+        && request.resource.data.decision.note is string
+        && ((request.resource.data.status == 'rejected' && request.resource.data.decision.note.size() > 0
+             && changes().hasOnly(['status', 'decision', 'updatedBy', 'updatedAt']))
+            || (request.resource.data.status == 'approved'
+             && changes().hasOnly(['status', 'decision', 'transferId', 'transferNo', 'updatedBy', 'updatedAt'])
+             && !exists(transferPath(request.resource.data.transferId))
+             && getAfter(transferPath(request.resource.data.transferId)).data.disposalId == id
+             && getAfter(transferPath(request.resource.data.transferId)).data.transferNo == request.resource.data.transferNo));
+      allow delete: if false;
     }
 
     // ---- app settings (super_admin). settings/notifications: recipients per event.

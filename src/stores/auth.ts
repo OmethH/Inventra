@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
 import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { auth, db } from '@/firebase'
-import type { Actor, Role, UserProfile } from '@/shared/types'
+import type { Actor, Role, UserProfile, ApproverStamp } from '@/shared/types'
 
 export const useAuth = defineStore('auth', () => {
   const user = ref<User | null>(null)
@@ -44,6 +44,12 @@ export const useAuth = defineStore('auth', () => {
     name: profile.value!.name,
     role: primaryRole.value!,
   })
+  /** Approval stamp (CLAUDE.md rule 7): name and designation from the profile, never typed. */
+  const approver = (): ApproverStamp => ({
+    ...actor(),
+    role: roles.value.includes('approver') ? 'approver' : primaryRole.value!,
+    designation: profile.value!.designation,
+  })
 
   return {
     user,
@@ -55,6 +61,7 @@ export const useAuth = defineStore('auth', () => {
     primaryRole,
     displayName,
     actor,
+    approver,
     login: (email: string, password: string) => signInWithEmailAndPassword(auth, email, password),
     logout: () => signOut(auth),
   }

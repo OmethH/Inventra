@@ -39,8 +39,11 @@ describe('validateTransferInput', () => {
       /whole/,
     )
   })
-  it('requires an outcome, and buyer + amount when sold, for Scrap', () => {
-    const toScrap = { ...base, to: { id: 'scrap', name: 'Scrap' } }
+  it('requires an approved disposal, an outcome, and buyer + amount when sold, for Scrap', () => {
+    expect(validateTransferInput({ ...base, to: { id: 'scrap', name: 'Scrap' } })).toMatch(
+      /approval/,
+    )
+    const toScrap = { ...base, to: { id: 'scrap', name: 'Scrap' }, disposalId: 'd1' }
     expect(validateTransferInput(toScrap)).toMatch(/outcome/)
     expect(validateTransferInput({ ...toScrap, disposal: { outcome: 'scrapped' } })).toBeNull()
     expect(

@@ -152,3 +152,36 @@ describe('repair history text', () => {
     ).toBe('12 Dec 2026: 2 x Mirror 6x4 ft repaired by Nimal. Reglued. Ref JOB-2026-0007')
   })
 })
+
+describe('bill history text', () => {
+  const at = { toDate: () => new Date('2026-12-12T05:15:00Z') }
+  const by = { id: 'u1', name: 'R. Perera', role: 'approver' as const }
+  const base = {
+    type: 'bill',
+    at,
+    by,
+    billId: 'b',
+    billNo: 'BILL-2026-0003',
+    supplierName: 'ABC Fitness Supplies',
+    approvedBy: 'R. Perera',
+    approverDesignation: 'Finance Manager',
+  } as const
+  it('matches the spec wording', () => {
+    expect(historyText(base)).toBe(
+      '12 Dec 2026: Purchased from ABC Fitness Supplies. Bill BILL-2026-0003 approved by R. Perera (Finance Manager)',
+    )
+  })
+  it('stock lines say what and where', () => {
+    expect(
+      historyText({
+        ...base,
+        quantity: 6,
+        categoryLabel: 'Dumbbell 10 kg',
+        locationName: 'Branch 1',
+        approverDesignation: '',
+      }),
+    ).toBe(
+      '12 Dec 2026: 6 x Dumbbell 10 kg at Branch 1 purchased from ABC Fitness Supplies. Bill BILL-2026-0003 approved by R. Perera',
+    )
+  })
+})
