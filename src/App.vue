@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NotificationBell from '@/components/NotificationBell.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
@@ -38,9 +39,21 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/locations',
     roles: ['admin', 'approver', 'location_manager'],
   },
+  {
+    title: 'Repair jobs',
+    icon: 'mdi-wrench',
+    to: '/jobs',
+    roles: ['admin', 'approver', 'location_manager', 'technician'],
+  },
   { title: 'Import', icon: 'mdi-file-upload', to: '/import', roles: ['admin'] },
   { title: 'Item types', icon: 'mdi-shape', to: '/settings/item-types', roles: ['admin'] },
   { title: 'Users', icon: 'mdi-account-multiple', to: '/users', roles: ['super_admin'] },
+  {
+    title: 'Notifications',
+    icon: 'mdi-bell-cog',
+    to: '/settings/notifications',
+    roles: ['super_admin'],
+  },
 ]
 const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))
 const roleLabel = computed(() => (auth.primaryRole ? ROLE_LABELS[auth.primaryRole] : ''))
@@ -75,6 +88,7 @@ async function logout() {
           <div>{{ auth.displayName }}</div>
           <div class="text-caption">{{ roleLabel }}</div>
         </div>
+        <NotificationBell />
         <v-btn icon="mdi-logout" title="Sign out" @click="logout" />
       </v-app-bar>
     </template>

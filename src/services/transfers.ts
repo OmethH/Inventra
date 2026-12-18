@@ -7,6 +7,8 @@ import {
   type DocumentSnapshot,
 } from 'firebase/firestore'
 import { db } from '@/firebase'
+import { loadSettings, notify } from '@/services/notify'
+import { lineLabel } from '@/shared/format'
 import { stockId } from '@/services/stock'
 import {
   SCRAP_ID,
@@ -84,6 +86,7 @@ export async function createTransfer(
   const problem = validateTransferInput(input)
   if (problem) throw new Error(problem)
   const { from, to } = input
+  const settings = await loadSettings()
 
   return runTransaction(db, async (tx) => {
     // ---- reads (all before any write)
@@ -221,6 +224,19 @@ export async function createTransfer(
       })
     })
     if (original) tx.update(original.ref, { reversedBy: { id: tRef.id, transferNo } })
+    notify(
+      tx,
+      settings,
+      {
+        event: 'transfer_created',
+        title: `${transferNo}: ${from.name} → ${to.name}`,
+        body:
+          lines.map(lineLabel).join(', ') + (input.reason.trim() ? `. ${input.reason.trim()}` : ''),
+        link: `/transfers?open=${tRef.id}`,
+        locationIds: [from.id, to.id],
+      },
+      by,
+    )
     return { id: tRef.id, transferNo }
   })
 }

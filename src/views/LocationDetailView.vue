@@ -10,6 +10,8 @@ import AssetDialog from '@/components/AssetDialog.vue'
 import StockTable from '@/components/StockTable.vue'
 import LocationTransfers from '@/components/LocationTransfers.vue'
 import AddStockDialog from '@/components/AddStockDialog.vue'
+import JobsTable from '@/components/JobsTable.vue'
+import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
 import { LOCATION_TYPE_LABELS } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -20,6 +22,7 @@ const tab = ref('equipment')
 const dialog = ref(false)
 const assetDialog = ref(false)
 const stockDialog = ref(false)
+const reportDialog = ref(false)
 const canEdit = computed(() => auth.hasRole('super_admin') && !location.value?.system)
 
 // Manager names: only admins may read other users' profiles.
@@ -70,6 +73,7 @@ watchEffect(async () => {
         <v-tab value="stock">Stock items</v-tab>
         <v-tab value="in">Transfers in</v-tab>
         <v-tab value="out">Transfers out</v-tab>
+        <v-tab value="repairs">Repairs</v-tab>
       </v-tabs>
       <v-window v-model="tab" class="pt-4">
         <v-window-item value="equipment">
@@ -106,10 +110,25 @@ watchEffect(async () => {
         <v-window-item value="out"
           ><LocationTransfers :location-id="id" direction="out"
         /></v-window-item>
+        <v-window-item value="repairs">
+          <JobsTable :location-id="id">
+            <template #actions>
+              <v-btn
+                v-if="auth.hasRole('admin', 'location_manager') && location?.type !== 'scrap'"
+                color="primary"
+                prepend-icon="mdi-alert-circle-outline"
+                @click="reportDialog = true"
+              >
+                Report a problem
+              </v-btn>
+            </template>
+          </JobsTable>
+        </v-window-item>
       </v-window>
     </template>
 
     <LocationDialog v-model="dialog" :location="location ?? null" />
+    <ReportProblemDialog v-model="reportDialog" :location-id="id" />
     <AssetDialog v-model="assetDialog" :asset="null" :location-id="id" />
     <AddStockDialog v-model="stockDialog" :location-id="id" />
   </v-container>

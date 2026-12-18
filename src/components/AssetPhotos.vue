@@ -3,17 +3,22 @@ import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collection, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore'
 import { db } from '@/firebase'
 import { useAuth } from '@/stores/auth'
-import { addAssetPhoto, deleteAssetPhoto, MAX_PHOTOS, type Photo } from '@/services/photos'
+import { addPhoto, deleteAssetPhoto, MAX_PHOTOS, type Photo } from '@/services/photos'
 import { fmtDateTime } from '@/shared/format'
 
-const props = defineProps<{ assetId: string }>()
+/** Photos of an asset, or of a repair job (parent="jobs": no delete, canAdd decided by the page). */
+const props = withDefaults(
+  defineProps<{ assetId: string; parent?: 'assets' | 'jobs'; canAdd?: boolean }>(),
+  { parent: 'assets', canAdd: undefined },
+)
 const auth = useAuth()
 const photos = ref<(Photo & { id: string })[]>([])
 const busy = ref(false)
 const error = ref('')
 const viewing = ref<(Photo & { id: string }) | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
-const canEdit = computed(() => auth.hasRole('admin'))
+const canEdit = computed(() => props.canAdd ?? auth.hasRole('admin'))
+const canDelete = computed(() => props.parent === 'assets' && auth.hasRole('admin'))
 let unsub: Unsubscribe | null = null
 
 watch(
@@ -21,7 +26,7 @@ watch(
   (id) => {
     unsub?.()
     unsub = onSnapshot(
-      query(collection(db, 'assets', id, 'photos'), orderBy('at')),
+      query(collection(db, props.parent, id, 'photos'), orderBy('at')),
       (s) =>
         (photos.value = s.docs
           .map((d) => ({ id: d.id, ...(d.data() as Photo) }))
@@ -41,7 +46,7 @@ async function onPick(e: Event) {
   busy.value = true
   error.value = ''
   try {
-    await addAssetPhoto(props.assetId, file, auth.actor())
+    await addPhoto(props.parent, props.assetId, file, auth.actor())
   } catch (err) {
     error.value = (err as Error).message
   } finally {
@@ -96,7 +101,7 @@ async function remove(p: Photo & { id: string }) {
             Added by {{ viewing.by.name }}, {{ fmtDateTime(viewing.at.toDate()) }}
           </span>
           <v-spacer />
-          <v-btn v-if="canEdit" color="error" prepend-icon="mdi-delete" @click="remove(viewing)"
+          <v-btn v-if="canDelete" color="error" prepend-icon="mdi-delete" @click="remove(viewing)"
             >Delete</v-btn
           >
           <v-btn @click="viewing = null">Close</v-btn>

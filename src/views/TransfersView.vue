@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ExportMenu from '@/components/ExportMenu.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import { useLocations } from '@/stores/locations'
 import { useCatalog } from '@/stores/catalog'
@@ -87,6 +88,16 @@ const newDialog = ref(false)
 const detailDialog = ref(false)
 const selectedId = ref<string | null>(null)
 const selected = computed(() => rows.value.find((t) => t.id === selectedId.value) ?? null)
+// /transfers?open=<id> (links from notifications) opens that transfer.
+const route = useRoute()
+watch(
+  () => [route.query.open, rows.value.length] as const,
+  ([id]) => {
+    if (typeof id === 'string' && rows.value.some((t) => t.id === id) && selectedId.value !== id)
+      show(id)
+  },
+  { immediate: true },
+)
 function show(id: string) {
   selectedId.value = id
   detailDialog.value = true

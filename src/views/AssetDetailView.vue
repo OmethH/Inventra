@@ -8,6 +8,10 @@ import type { AssetRow } from '@/composables/useAssets'
 import AssetDialog from '@/components/AssetDialog.vue'
 import AssetPhotos from '@/components/AssetPhotos.vue'
 import TransferDialog from '@/components/TransferDialog.vue'
+import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
+import { useJobs } from '@/composables/useJobs'
+import { downtimeDays, repairerLabel } from '@/services/jobs'
+import { JOB_STATUS_LABELS, OPEN_JOB_STATUSES } from '@/shared/types'
 import { fmtDate, fmtLKR, historySheet, historyText } from '@/shared/format'
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
@@ -18,6 +22,17 @@ const history = ref<(HistoryEntry & { id: string })[]>([])
 const state = ref<'loading' | 'ok' | 'missing'>('loading')
 const dialog = ref(false)
 const transferDialog = ref(false)
+const reportDialog = ref(false)
+const { rows: jobs } = useJobs(computed(() => ({ assetId: props.id })))
+const openJobs = computed(() => jobs.value.filter((j) => OPEN_JOB_STATUSES.includes(j.status)))
+const downtime = computed(() => downtimeDays(jobs.value))
+const canReport = computed(
+  () =>
+    !!asset.value &&
+    !['scrapped', 'sold'].includes(asset.value.status) &&
+    (auth.hasRole('admin') ||
+      (auth.hasRole('location_manager') && auth.locationIds.includes(asset.value.locationId))),
+)
 let unsubs: Unsubscribe[] = []
 
 watch(
@@ -82,6 +97,15 @@ const details = computed(() => {
           <h1 class="text-h5">{{ asset.assetTag }} · {{ asset.name }}</h1>
           <v-chip size="small" class="mt-1">{{ ASSET_STATUS_LABELS[asset.status] }}</v-chip>
         </div>
+        <div class="d-flex ga-2 flex-wrap">
+          <v-btn
+            v-if="canReport"
+            prepend-icon="mdi-alert-circle-outline"
+            @click="reportDialog = true"
+          >
+            Report a problem
+          </v-btn>
+        </div>
         <div v-if="auth.hasRole('admin')" class="d-flex ga-2">
           <v-btn
             v-if="asset.status !== 'scrapped' && asset.status !== 'sold'"
@@ -94,6 +118,23 @@ const details = computed(() => {
         </div>
       </div>
 
+      <v-alert
+        v-for="j in openJobs"
+        :key="j.id"
+        :type="j.outOfService || j.priority === 'urgent' ? 'error' : 'warning'"
+        variant="tonal"
+        density="compact"
+        class="mb-2"
+      >
+        <router-link :to="`/jobs/${j.id}`">{{ j.jobNo }}</router-link>
+        · {{ JOB_STATUS_LABELS[j.status]
+        }}<template v-if="j.assignedTo"> · {{ repairerLabel(j.assignedTo) }}</template> ·
+        {{ j.problem }}
+      </v-alert>
+      <div v-if="jobs.length" class="text-body-2 text-medium-emphasis mb-4">
+        {{ jobs.length }} repair job{{ jobs.length === 1 ? '' : 's' }} · downtime
+        {{ downtime }} day{{ downtime === 1 ? '' : 's' }} out of service
+      </div>
       <v-row>
         <v-col cols="12" md="5">
           <v-card title="Details" variant="outlined">
@@ -133,6 +174,12 @@ const details = computed(() => {
     </template>
 
     <AssetDialog v-model="dialog" :asset="asset" />
+    <ReportProblemDialog
+      v-if="asset"
+      v-model="reportDialog"
+      :location-id="asset.locationId"
+      :asset-id="asset.id"
+    />
     <TransferDialog
       v-if="asset"
       v-model="transferDialog"

@@ -58,6 +58,21 @@ export const router = createRouter({
       meta: { roles: ['admin', 'approver', 'location_manager'] },
     },
     {
+      path: '/jobs',
+      component: () => import('@/views/JobsView.vue'),
+      meta: { roles: ['admin', 'approver', 'location_manager', 'technician'] },
+    },
+    {
+      path: '/jobs/:id',
+      component: () => import('@/views/JobDetailView.vue'),
+      meta: { roles: ['admin', 'approver', 'location_manager', 'technician'] },
+    },
+    {
+      path: '/settings/notifications',
+      component: () => import('@/views/NotificationSettingsView.vue'),
+      meta: { roles: ['super_admin'] },
+    },
+    {
       path: '/import',
       component: () => import('@/views/ImportView.vue'),
       meta: { roles: ['admin'] },
