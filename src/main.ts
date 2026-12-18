@@ -5,6 +5,7 @@ import 'vuetify/styles'
 import '@mdi/font/css/materialdesignicons.css'
 import App from './App.vue'
 import { router } from './router'
+import { installErrorReporting } from './services/errors'
 
 const vuetify = createVuetify({
   theme: {
@@ -14,4 +15,6 @@ const vuetify = createVuetify({
   defaults: { VTextField: { variant: 'outlined', density: 'comfortable' } },
 })
 
-createApp(App).use(createPinia()).use(router).use(vuetify).mount('#app')
+const app = createApp(App).use(createPinia()).use(router).use(vuetify)
+installErrorReporting(app)
+app.mount('#app')

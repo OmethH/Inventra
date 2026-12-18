@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // fsModuleCache served stale transformed modules after file changes (describe() → "reading 'config'").
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
     fsModuleCache: false,
     // Placeholder config so modules that set up Firebase can be imported; unit tests never reach the network.
     env: { VITE_FIREBASE_PROJECT_ID: 'unit-test', VITE_FIREBASE_API_KEY: 'unit-test' },

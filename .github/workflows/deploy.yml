@@ -1,0 +1,21 @@
+# Deploys hosting, Firestore rules and indexes on every push to main: staging first, then production.
+# Idle until the repository variable DEPLOY_ENABLED is "true". Setup: docs/ADMIN_GUIDE.md, "Deploying".
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: deploy
+
+jobs:
+  staging:
+    if: vars.DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/deploy-one.yml
+    with: { environment: staging }
+    secrets: inherit
+  production:
+    needs: staging
+    uses: ./.github/workflows/deploy-one.yml
+    with: { environment: production }
+    secrets: inherit

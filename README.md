@@ -17,7 +17,7 @@ Use a separate project for production later. Local dev must never point at produ
 ```sh
 npm install
 npx firebase login          # once
-npm run deploy:rules        # push firestore.rules, indexes and storage.rules to the dev project
+npm run deploy:rules        # push firestore.rules and indexes to the dev project
 npm run seed                # demo data, dev project only
 npm run dev                 # http://localhost:5173
 ```
@@ -60,4 +60,16 @@ Phase 1 kept a free-text supplier on equipment. `npx tsx scripts/migrate-supplie
 
 ## Deploy
 
-`npm run deploy` builds the app and deploys hosting, rules and indexes to the project in `.firebaserc`.
+`npm run deploy` builds the app and deploys hosting, rules and indexes to the project in `.firebaserc` (the dev project).
+
+Staging and production deploy from GitHub Actions on every push to `main` (`.github/workflows/deploy.yml`). A nightly encrypted Firestore backup runs too (`backup.yml`). Both stay idle until set up: see [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md), the "Deploying" and "Backups and restore" sections. New projects are bootstrapped with `scripts/bootstrap.ts` (the Scrap location and the first super admin, no demo data).
+
+## Monitoring
+
+- **Errors:** uncaught errors in the app are saved to the `errors` collection. Super admins see them under **Settings → App errors**.
+- **Usage:** Google Analytics page views are on when `VITE_FIREBASE_MEASUREMENT_ID` is set.
+
+## Guides
+
+- [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md): day-to-day administration, deploying, backups.
+- [docs/DECISIONS.md](docs/DECISIONS.md): design decisions and their reasons.

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { sendPasswordResetEmail } from 'firebase/auth'
+import { auth as fbAuth } from '@/firebase'
 import { useAuth } from '@/stores/auth'
 
 const auth = useAuth()
@@ -10,6 +12,7 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
+const info = ref('')
 
 async function submit() {
   busy.value = true
@@ -22,6 +25,18 @@ async function submit() {
   } finally {
     busy.value = false
   }
+}
+
+async function reset() {
+  error.value = ''
+  info.value = ''
+  if (!email.value.trim()) return (error.value = 'Enter your email first.')
+  try {
+    await sendPasswordResetEmail(fbAuth, email.value.trim())
+  } catch {
+    // same message either way: don't reveal which emails have accounts
+  }
+  info.value = 'If that email has an account, a link to set a new password is on its way.'
 }
 </script>
 
@@ -40,7 +55,9 @@ async function submit() {
           required
         />
         <v-alert v-if="error" type="error" density="compact" class="mb-4">{{ error }}</v-alert>
+        <v-alert v-if="info" type="info" density="compact" class="mb-4">{{ info }}</v-alert>
         <v-btn type="submit" color="primary" block size="large" :loading="busy">Sign in</v-btn>
+        <v-btn variant="text" block class="mt-2" @click="reset">Forgot password?</v-btn>
       </v-form>
     </v-card>
   </v-container>

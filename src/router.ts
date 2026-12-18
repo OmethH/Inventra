@@ -73,6 +73,11 @@ export const router = createRouter({
       meta: { roles: ['super_admin'] },
     },
     {
+      path: '/settings/errors',
+      component: () => import('@/views/ErrorsView.vue'),
+      meta: { roles: ['super_admin'] },
+    },
+    {
       path: '/settings/notifications',
       component: () => import('@/views/NotificationSettingsView.vue'),
       meta: { roles: ['super_admin'] },

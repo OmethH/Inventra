@@ -897,6 +897,22 @@ service cloud.firestore {
         && stampedBy(request.resource.data.updatedBy) && request.resource.data.updatedAt == request.time;
     }
 
+    // ---- error monitoring (Phase 4 G): any signed-in user's app reports its own uncaught errors;
+    // only super_admin reads them, and may clear them (these are diagnostics, not history).
+    match /errors/{id} {
+      allow read, delete: if hasRole('super_admin');
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['message', 'stack', 'url', 'userId', 'userEmail', 'userAgent', 'version', 'createdAt'])
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500
+        && request.resource.data.stack is string && request.resource.data.stack.size() <= 4000
+        && request.resource.data.url is string && request.resource.data.url.size() <= 300
+        && request.resource.data.userAgent is string && request.resource.data.userAgent.size() <= 300
+        && request.resource.data.version is string && request.resource.data.version.size() <= 64
+        && request.resource.data.userEmail is string && request.resource.data.userEmail.size() <= 200
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+    }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

@@ -9,6 +9,7 @@ import { cert, initializeApp as initAdmin } from 'firebase-admin/app'
 import { getFirestore as getAdminDb } from 'firebase-admin/firestore'
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth'
 import {
+  addDoc,
   doc,
   query,
   where,
@@ -720,6 +721,36 @@ await check('asset moved by a transfer that does not list it', 'deny', () =>
 await adminDb().doc(`transfers/${okId}`).delete()
 for (const l of ['b1', 'b3']) await adminDb().doc(`stock/${l}_${tCat}`).delete()
 await adminDb().doc(`categories/${tCat}`).delete()
+
+// ---- error reports (Phase 4 G)
+const report = (s: Session, extra = {}) => ({
+  message: 'Boom',
+  stack: 'at x',
+  url: '/x',
+  userId: s.uid,
+  userEmail: 'manager@pw.test',
+  userAgent: 'check',
+  version: 'dev',
+  createdAt: serverTimestamp(),
+  ...extra,
+})
+const errRef = doc(collection(manager.db, 'errors'))
+await check('manager reports own error', 'allow', () => setDoc(errRef, report(manager)))
+await check('manager reports error as someone else', 'deny', () =>
+  addDoc(collection(manager.db, 'errors'), report(manager, { userId: admin.uid })),
+)
+await check('manager reports oversized error', 'deny', () =>
+  addDoc(collection(manager.db, 'errors'), report(manager, { message: 'x'.repeat(501) })),
+)
+await check('signed-out reports error', 'deny', () =>
+  addDoc(collection(anon, 'errors'), report(manager)),
+)
+await check('admin reads errors', 'deny', () => getDoc(doc(admin.db, 'errors', errRef.id)))
+await check('super_admin reads errors', 'allow', () => getDoc(doc(superA.db, 'errors', errRef.id)))
+await check('manager edits error', 'deny', () => updateDoc(errRef, { message: 'x' }))
+await check('super_admin clears error', 'allow', () =>
+  deleteDoc(doc(superA.db, 'errors', errRef.id)),
+)
 
 for (const s of [superA, admin, manager, tech]) await deleteApp(s.app)
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nAll rules checks passed')

@@ -72,5 +72,8 @@ async function save() {
         <v-btn color="primary" variant="flat" :loading="saving" @click="save">Save</v-btn>
       </v-card-actions>
     </v-card>
+    <div class="mt-4 d-flex ga-2 flex-wrap">
+      <v-btn variant="tonal" prepend-icon="mdi-bug" to="/settings/errors">App errors</v-btn>
+    </div>
   </v-container>
 </template>

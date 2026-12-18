@@ -1,0 +1,32 @@
+# Daily Firestore backup of production, encrypted (this repository is public, and so are its
+# workflow artifacts), kept 30 days. Idle until DEPLOY_ENABLED is "true". Restore: docs/ADMIN_GUIDE.md.
+name: Backup
+on:
+  schedule: [{ cron: '30 20 * * *' }] # 02:00 Asia/Colombo
+  workflow_dispatch:
+
+jobs:
+  backup:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Export and encrypt
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$PASS" || { echo "BACKUP_PASSPHRASE is not set: refusing to upload an unencrypted backup"; exit 1; }
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx tsx scripts/backup.ts "$RUNNER_TEMP/backup.json"
+          rm "$RUNNER_TEMP/sa.json"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:PASS -in "$RUNNER_TEMP/backup.json" -out backup.json.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firestore-backup-${{ github.run_id }}
+          path: backup.json.enc
+          retention-days: 30
