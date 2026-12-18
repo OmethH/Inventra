@@ -11,9 +11,11 @@ import TransferDialog from '@/components/TransferDialog.vue'
 import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
 import { useJobs } from '@/composables/useJobs'
 import { useDisposals } from '@/composables/useApprovals'
+import { usePlans } from '@/composables/usePlans'
+import { nextDue } from '@/services/maintenance'
 import { downtimeDays, repairerLabel } from '@/services/jobs'
 import { JOB_STATUS_LABELS, OPEN_JOB_STATUSES } from '@/shared/types'
-import { fmtDate, fmtLKR, historySheet, historyText } from '@/shared/format'
+import { fmtDate, fmtLKR, historySheet, historyText, isoDate } from '@/shared/format'
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -31,6 +33,26 @@ const { rows: pendingDisposals } = useDisposals(
 const { rows: jobs } = useJobs(computed(() => ({ assetId: props.id })))
 const openJobs = computed(() => jobs.value.filter((j) => OPEN_JOB_STATUSES.includes(j.status)))
 const downtime = computed(() => downtimeDays(jobs.value))
+// Next preventive maintenance across the plans that cover this machine (Phase 4 D).
+const { rows: plans } = usePlans()
+const nextMaintenance = computed(() => {
+  const a = asset.value
+  if (!a || ['scrapped', 'sold'].includes(a.status)) return null
+  return (
+    plans.value
+      .filter(
+        (p) => p.active && (p.assetId === a.id || (!p.assetId && p.itemTypeId === a.itemTypeId)),
+      )
+      .map((p) => ({
+        task: p.task,
+        ...nextDue(
+          p,
+          jobs.value.filter((j) => j.maintenance?.planId === p.id),
+        ),
+      }))
+      .sort((x, y) => x.date.localeCompare(y.date))[0] ?? null
+  )
+})
 const canReport = computed(
   () =>
     !!asset.value &&
@@ -82,6 +104,20 @@ const details = computed(() => {
     ['Purchase cost', a.purchaseCost == null ? '—' : fmtLKR(a.purchaseCost)],
     ['Warranty ends', date(a.warrantyEndDate)],
     ['Supplier', a.supplierName || a.supplierId || '—'],
+    ...(nextMaintenance.value
+      ? [
+          [
+            'Next maintenance',
+            `${date(nextMaintenance.value.date)}: ${nextMaintenance.value.task}${
+              nextMaintenance.value.open
+                ? ' (job open)'
+                : nextMaintenance.value.date < isoDate()
+                  ? ' (overdue)'
+                  : ''
+            }`,
+          ],
+        ]
+      : []),
   ]
 })
 </script>

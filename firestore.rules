@@ -372,7 +372,7 @@ service cloud.firestore {
                                'locationId', 'locationName', 'problem', 'priority', 'outOfService', 'status',
                                'assignedTo', 'assigneeId', 'assignedAt', 'workDone', 'partsUsed', 'cost',
                                'completedAt', 'closedBy', 'closedAt', 'cancelReason', 'logCount', 'supplierId',
-                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+                               'maintenance', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && d.jobNo is string && d.jobNo.matches('^JOB-[0-9]{4}-[0-9]{4,}$')
         && d.kind in ['asset', 'stock'] && d.itemTypeId is string && d.itemLabel is string
         && d.locationId is string && d.locationName is string
@@ -382,6 +382,10 @@ service cloud.firestore {
         && d.workDone is string && d.partsUsed is string && d.cancelReason is string
         && (d.cost == null || (d.cost is number && d.cost >= 0))
         && d.logCount is int && optString(d.supplierId)
+        && (!('maintenance' in d) || d.maintenance == null
+            || (d.maintenance.keys().hasOnly(['planId', 'task', 'checklist', 'dueDate'])
+                && d.maintenance.task is string && d.maintenance.checklist is list
+                && d.maintenance.dueDate is string && d.maintenance.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (d.assignedTo == null
               ? d.assigneeId == null
               : (d.assignedTo.keys().hasOnly(['userId', 'name', 'company'])
@@ -431,7 +435,13 @@ service cloud.firestore {
       allow read: if canSeeJob(resource.data);
       allow create: if validJob(request.resource.data) && createAuditOk()
         && (hasRole('admin') || managerOf(request.resource.data.locationId))
-        && jobCreateOk(request.resource.data) && logged(id, request.resource.data);
+        && jobCreateOk(request.resource.data) && logged(id, request.resource.data)
+        // Planned maintenance (Phase 4 D): admins only, one job per plan, machine and due date.
+        && (!('maintenance' in request.resource.data) || request.resource.data.maintenance == null
+            || (hasRole('admin') && request.resource.data.kind == 'asset'
+                && id == 'pm_' + request.resource.data.maintenance.planId + '_' + request.resource.data.assetId
+                         + '_' + request.resource.data.maintenance.dueDate
+                && exists(/databases/$(database)/documents/maintenancePlans/$(request.resource.data.maintenance.planId))));
       allow update: if validJob(request.resource.data) && updateAuditOk()
         && request.resource.data.logCount == resource.data.logCount + 1 && logged(id, request.resource.data)
         && jobMove(id, resource.data, request.resource.data);
@@ -656,6 +666,27 @@ service cloud.firestore {
              && getAfter(transferPath(request.resource.data.transferId)).data.disposalId == id
              && getAfter(transferPath(request.resource.data.transferId)).data.transferNo == request.resource.data.transferNo));
       allow delete: if false;
+    }
+
+    // ---- maintenance plans (Phase 4 D). Admins manage; anyone active reads (asset pages show next due).
+    function validPlan(d) {
+      return d.keys().hasOnly(['task', 'itemTypeId', 'assetId', 'scopeLabel', 'every', 'unit', 'checklist',
+                               'startDate', 'assignee', 'supplierId', 'active',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.task is string && d.task.size() > 0 && d.task.size() <= 200
+        && optString(d.itemTypeId) && optString(d.assetId) && (d.itemTypeId == null) != (d.assetId == null)
+        && d.scopeLabel is string && d.every is int && d.every > 0 && d.unit in ['days', 'months']
+        && d.checklist is list && d.checklist.size() <= 30
+        && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && optString(d.supplierId) && d.active is bool
+        && (d.assignee == null || (d.assignee.keys().hasOnly(['userId', 'name', 'company'])
+                                   && d.assignee.name is string && d.assignee.name.size() > 0));
+    }
+    match /maintenancePlans/{id} {
+      allow read: if active();
+      allow create: if hasRole('admin') && validPlan(request.resource.data) && createAuditOk();
+      allow update: if hasRole('admin') && validPlan(request.resource.data) && updateAuditOk();
+      allow delete: if false; // deactivate instead
     }
 
     // ---- app settings (super_admin). settings/notifications: recipients per event.

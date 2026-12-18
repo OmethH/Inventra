@@ -108,7 +108,7 @@ const max = (rows: { n: number }[]) => Math.max(1, ...rows.map((r) => r.n))
   <v-container fluid style="max-width: 1200px">
     <h1 class="text-h5 mb-4">Welcome, {{ auth.displayName }}</h1>
 
-    <v-row dense>
+    <v-row density="compact">
       <v-col v-for="t in tiles" :key="t.label" cols="6" md="3">
         <v-card :to="t.to" variant="outlined" class="pa-4">
           <div class="text-body-2 text-medium-emphasis">{{ t.label }}</div>

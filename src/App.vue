@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import { useBills, useDisposals } from '@/composables/useApprovals'
 import NotificationBell from '@/components/NotificationBell.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { createDueJobsDaily } from '@/services/maintenance'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { useAuth } from '@/stores/auth'
 import { ROLE_LABELS, type Role } from '@/shared/types'
 
 const auth = useAuth()
+// Preventive maintenance (Phase 4 D): no scheduled server job, so the first admin visit each day
+// creates the jobs that have come due.
+watch(
+  () => auth.user && auth.hasRole('admin'),
+  (isAdmin) => {
+    if (isAdmin) createDueJobsDaily(auth.actor()).catch((e) => console.warn('Maintenance jobs:', e))
+  },
+  { immediate: true },
+)
 const route = useRoute()
 const router = useRouter()
 const { mobile } = useDisplay()
@@ -46,6 +56,7 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/jobs',
     roles: ['admin', 'approver', 'location_manager', 'technician'],
   },
+  { title: 'Maintenance', icon: 'mdi-calendar-check', to: '/maintenance', roles: ['admin'] },
   { title: 'Suppliers', icon: 'mdi-truck', to: '/suppliers', roles: ['admin', 'approver'] },
   { title: 'Bills', icon: 'mdi-receipt-text', to: '/bills', roles: ['admin', 'approver'] },
   {

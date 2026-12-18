@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { useJobs, type JobRow } from '@/composables/useJobs'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { ageDays, repairerLabel } from '@/services/jobs'
-import { fmtDate, fmtDateTime } from '@/shared/format'
+import { fmtDate, fmtDateTime, isoDate } from '@/shared/format'
 import {
   JOB_STATUS_LABELS,
   OPEN_JOB_STATUSES,
@@ -74,9 +74,13 @@ const headers = computed(() => [
   { title: 'Assigned to', key: 'assignedTo', value: (j: JobRow) => repairerLabel(j.assignedTo) },
   { title: 'Age (days)', key: 'age', align: 'end' as const, value: (j: JobRow) => ageDays(j) },
 ])
+/** An open planned-maintenance job past its due date (Phase 4 D). */
+const overdue = (j: JobRow) =>
+  !!j.maintenance && OPEN_JOB_STATUSES.includes(j.status) && j.maintenance.dueDate < isoDate()
 const rowProps = ({ item }: { item: JobRow }) => ({
   class:
-    OPEN_JOB_STATUSES.includes(item.status) && (item.priority === 'urgent' || item.outOfService)
+    OPEN_JOB_STATUSES.includes(item.status) &&
+    (item.priority === 'urgent' || item.outOfService || overdue(item))
       ? 'bg-red-lighten-5'
       : '',
 })
@@ -228,6 +232,17 @@ const exportRows = () => [
       </template>
       <template #[`item.createdAt`]="{ item }">{{ fmtDate(item.createdAt.toDate()) }}</template>
       <template #[`item.priority`]="{ item }">
+        <v-chip v-if="overdue(item)" size="small" color="error" class="mr-1"
+          >Maintenance overdue</v-chip
+        >
+        <v-chip
+          v-else-if="item.maintenance"
+          size="small"
+          color="teal"
+          variant="outlined"
+          class="mr-1"
+          >Maintenance</v-chip
+        >
         <v-chip v-if="item.priority === 'urgent'" size="small" color="error">Urgent</v-chip>
         <span v-else class="text-capitalize">{{ item.priority }}</span>
       </template>

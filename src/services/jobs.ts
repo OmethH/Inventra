@@ -17,6 +17,7 @@ import {
   type Asset,
   type Assignee,
   type Job,
+  type JobMaintenance,
   type JobPriority,
   type JobStatus,
   type Role,
@@ -116,6 +117,9 @@ export interface ReportInput {
   problem: string
   priority: JobPriority
   outOfService: boolean
+  /** Phase 4 D: a planned maintenance job, created under a fixed id so it is made only once. */
+  maintenance?: JobMaintenance
+  id?: string
 }
 
 export function validateReport(r: ReportInput): string | null {
@@ -129,7 +133,10 @@ export function validateReport(r: ReportInput): string | null {
 }
 
 /** Creates the job (JOB-YYYY-NNNN), its first log entry, and puts an out-of-service asset under repair. */
-export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string; jobNo: string }> {
+export async function reportJob(
+  r: ReportInput,
+  by: Actor,
+): Promise<{ id: string; jobNo: string; created: boolean }> {
   const err = validateReport(r)
   if (err) throw new Error(err)
   const settings = await loadSettings()
@@ -137,6 +144,10 @@ export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string
   return runTransaction(db, async (tx) => {
     const counterRef = doc(db, 'counters', `job-${year}`)
     const counter = await tx.get(counterRef)
+    const ref = r.id ? doc(db, 'jobs', r.id) : doc(collection(db, 'jobs'))
+    const existing = r.id ? await tx.get(ref) : null
+    if (existing?.exists())
+      return { id: ref.id, jobNo: (existing.data() as Job).jobNo, created: false }
     const assetSnap = r.asset ? await tx.get(doc(db, 'assets', r.asset.id)) : null
     if (r.stock) {
       const s = await tx.get(doc(db, 'stock', stockId(r.location.id, r.stock.categoryId)))
@@ -153,7 +164,6 @@ export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string
 
     const n = ((counter.data()?.value as number | undefined) ?? 0) + 1
     const jobNo = jobNumber(year, n)
-    const ref = doc(collection(db, 'jobs'))
     const now = serverTimestamp()
     tx.set(counterRef, { value: n })
     tx.set(ref, {
@@ -182,6 +192,7 @@ export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string
       cancelReason: '',
       logCount: 1,
       supplierId: null,
+      ...(r.maintenance ? { maintenance: r.maintenance } : {}),
       createdBy: by,
       createdAt: now,
       updatedBy: by,
@@ -207,7 +218,7 @@ export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string
       },
       by,
     )
-    return { id: ref.id, jobNo }
+    return { id: ref.id, jobNo, created: true }
   })
 }
 

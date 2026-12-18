@@ -277,10 +277,18 @@ export interface Job {
   /** Number of status log entries in jobs/{id}/log, ids "1", "2", ... */
   logCount: number
   supplierId: string | null // Phase 3
+  /** Phase 4 D: set on jobs created from a maintenance plan. */
+  maintenance?: JobMaintenance | null
   createdBy: Actor // the reporter
   createdAt: Ts
   updatedBy: Actor
   updatedAt: Ts
+}
+export interface JobMaintenance {
+  planId: string
+  task: string
+  checklist: string[]
+  dueDate: string // YYYY-MM-DD
 }
 export interface JobLogEntry {
   status: JobStatus
@@ -413,4 +421,22 @@ export interface GeneralSettings {
   approversConfirmStockChecks: boolean
   /** Feature F: flag a machine once its repair costs pass this % of its purchase cost. */
   repairReplacePct: number
+}
+
+// ---- Phase 4 D: preventive maintenance
+export interface MaintenancePlan extends Audit {
+  task: string
+  /** Applies to every machine of a type, or to one machine. Exactly one is set. */
+  itemTypeId: string | null
+  assetId: string | null
+  /** Label for lists: the type name or "PW-TM-0001 Treadmill". */
+  scopeLabel: string
+  every: number
+  unit: 'days' | 'months'
+  checklist: string[]
+  startDate: string // YYYY-MM-DD: first due date
+  /** Who gets the job when it is created; null leaves it for an admin to assign. */
+  assignee: Assignee | null
+  supplierId: string | null
+  active: boolean
 }

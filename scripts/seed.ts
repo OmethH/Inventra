@@ -122,6 +122,48 @@ async function main() {
   await seedJobs()
   await seedSuppliers()
   await linkDemoSuppliers()
+  await seedPlans()
+}
+
+/** Demo maintenance plans (Phase 4 D), added once: one due today on one elliptical (the first admin
+ * visit creates its job), one for all treadmills due in two weeks. */
+async function seedPlans() {
+  if (!(await db.collection('maintenancePlans').limit(1).get()).empty) return
+  const iso = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(d)
+  const today = iso(new Date())
+  const el = (await db.collection('assets').where('assetTag', '==', 'PW-EL-0001').get()).docs[0]
+  const tech = (await db.collection('users').where('email', '==', 'tech@pw.test').get()).docs[0]
+  const base = { supplierId: null, active: true, ...audit }
+  await db.collection('maintenancePlans').add({
+    ...base,
+    task: 'Treadmill belt and deck check',
+    itemTypeId: 'tm',
+    assetId: null,
+    scopeLabel: 'Treadmill',
+    every: 3,
+    unit: 'months',
+    checklist: [
+      'Check belt tension and tracking',
+      'Lubricate deck',
+      'Vacuum under the motor cover',
+    ],
+    startDate: iso(new Date(Date.now() + 14 * 86_400_000)),
+    assignee: { userId: tech.id, name: tech.data().name, company: null },
+  })
+  if (el)
+    await db.collection('maintenancePlans').add({
+      ...base,
+      task: 'Elliptical service',
+      itemTypeId: null,
+      assetId: el.id,
+      scopeLabel: `PW-EL-0001 ${el.data().name}`,
+      every: 6,
+      unit: 'months',
+      checklist: ['Tighten pedal arms', 'Inspect rails and wheels'],
+      startDate: today,
+      assignee: null,
+    })
+  console.log('Seeded 2 maintenance plans.')
 }
 
 /** Seeded machines were bought from ABC Fitness Supplies (they are under warranty, for Phase 4 E). */
