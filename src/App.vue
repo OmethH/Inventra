@@ -56,6 +56,12 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/jobs',
     roles: ['admin', 'approver', 'location_manager', 'technician'],
   },
+  {
+    title: 'Scan label',
+    icon: 'mdi-qrcode-scan',
+    to: '/scan',
+    roles: ['admin', 'approver', 'location_manager'],
+  },
   { title: 'Maintenance', icon: 'mdi-calendar-check', to: '/maintenance', roles: ['admin'] },
   { title: 'Suppliers', icon: 'mdi-truck', to: '/suppliers', roles: ['admin', 'approver'] },
   { title: 'Bills', icon: 'mdi-receipt-text', to: '/bills', roles: ['admin', 'approver'] },

@@ -3,6 +3,7 @@ import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore'
 import { db } from '@/firebase'
+import { useRoute } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import type { AssetRow } from '@/composables/useAssets'
 import AssetDialog from '@/components/AssetDialog.vue'
@@ -19,6 +20,9 @@ import { fmtDate, fmtLKR, historySheet, historyText, isoDate } from '@/shared/fo
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
+/** Opened from a QR label (Phase 4 B): show the quick actions first. */
+const route = useRoute()
+const scanned = computed(() => route.query.scan === '1')
 const auth = useAuth()
 const asset = ref<AssetRow | null>(null)
 const history = ref<(HistoryEntry & { id: string })[]>([])
@@ -186,6 +190,18 @@ const details = computed(() => {
         </div>
       </div>
 
+      <v-card v-if="scanned" variant="tonal" color="primary" class="mb-4" title="Quick actions">
+        <v-card-text class="d-flex flex-wrap ga-2">
+          <v-btn prepend-icon="mdi-history" href="#history">View history</v-btn>
+          <v-btn
+            v-if="canReport"
+            prepend-icon="mdi-alert-circle-outline"
+            @click="reportDialog = true"
+            >Report a problem</v-btn
+          >
+        </v-card-text>
+      </v-card>
+
       <v-alert
         v-for="j in openJobs"
         :key="j.id"
@@ -219,7 +235,7 @@ const details = computed(() => {
           <AssetPhotos :asset-id="asset.id" class="mt-4" />
         </v-col>
         <v-col cols="12" md="7">
-          <v-card title="History" variant="outlined">
+          <v-card id="history" title="History" variant="outlined">
             <template #append>
               <ExportMenu :name="`history-${asset.assetTag}`" :rows="() => historySheet(settled)" />
             </template>

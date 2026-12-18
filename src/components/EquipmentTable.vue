@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import { useAssets, type AssetRow } from '@/composables/useAssets'
 import { useCatalog } from '@/stores/catalog'
 import { useLocations } from '@/stores/locations'
+import { useAuth } from '@/stores/auth'
 import { ASSET_STATUS_LABELS, type AssetStatus } from '@/shared/types'
 
 const props = defineProps<{ locationId?: string }>()
@@ -14,6 +15,16 @@ const router = useRouter()
 const catalog = useCatalog()
 const locations = useLocations()
 const { rows, loading } = useAssets(toRef(props, 'locationId'))
+const auth = useAuth()
+// QR labels (Phase 4 B): the ticked machines, or every machine in the list.
+const selected = ref<string[]>([])
+const printLabels = () =>
+  router.push({
+    path: '/labels',
+    query: {
+      ids: (selected.value.length ? selected.value : filtered.value.map((a) => a.id)).join(','),
+    },
+  })
 
 const search = ref('')
 const typeFilter = ref<string[]>([])
@@ -147,9 +158,18 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         style="min-width: 160px; max-width: 280px"
       />
       <ExportMenu name="equipment" :rows="exportRows" />
+      <v-btn
+        v-if="auth.hasRole('admin')"
+        variant="tonal"
+        prepend-icon="mdi-qrcode"
+        :disabled="!filtered.length"
+        @click="printLabels"
+        >{{ selected.length ? `Labels (${selected.length})` : 'Labels' }}</v-btn
+      >
       <slot name="actions" />
     </div>
     <v-data-table
+      v-model="selected"
       :headers="headers"
       :items="filtered"
       :search="search"
@@ -157,6 +177,7 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
       :loading="loading"
       item-value="id"
       hover
+      :show-select="auth.hasRole('admin')"
       @click:row="
         (_: unknown, { item }: { item: AssetRow }) => router.push(`/equipment/${item.id}`)
       "
