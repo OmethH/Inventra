@@ -43,6 +43,18 @@ export function historyText(h: HistoryEntry): string {
       .filter(Boolean)
       .join(' ')
   }
+  if (h.type === 'repair') {
+    const what = h.quantity ? `${h.quantity} x ${h.categoryLabel} repaired` : 'Repaired'
+    const work = h.workDone.trim().replace(/[.\s]+$/, '')
+    return [
+      `${day}: ${what} by ${h.repairer}.`,
+      work && work + '.',
+      h.cost != null && `Cost ${fmtLKR(h.cost)}.`,
+      `Ref ${h.jobNo}`,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
   const route = `from ${h.fromLocationName} to ${h.toLocationName} by ${h.by.name}. Ref ${h.transferNo}`
   return h.quantity
     ? `${day}: ${h.quantity} x ${h.categoryLabel} moved ${route}`

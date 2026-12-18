@@ -165,6 +165,17 @@ export type HistoryEntry = {
       categoryLabel?: string // e.g. "Dumbbell 10 kg"
       disposal?: Disposal
     }
+  | {
+      type: 'repair'
+      jobId: string
+      jobNo: string
+      /** "Nimal (Fitness Tech Services)" */
+      repairer: string
+      workDone: string
+      cost: number | null
+      quantity?: number // category history only
+      categoryLabel?: string
+    }
 )
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -192,3 +203,92 @@ export const ASSET_STATUS_LABELS: Record<AssetStatus, string> = {
 /** Statuses an admin may set by editing; the others come from repairs (Phase 2) and disposal transfers. */
 export const EDITABLE_STATUSES: AssetStatus[] = ['in_use', 'in_storage']
 export const CONDITIONS = ['New', 'Good', 'Fair', 'Poor'] as const
+
+// ---- Phase 2: repair jobs
+export type JobStatus =
+  | 'reported'
+  | 'assigned'
+  | 'in_progress'
+  | 'waiting_for_parts'
+  | 'completed'
+  | 'closed'
+  | 'cancelled'
+export type JobPriority = 'low' | 'normal' | 'urgent'
+export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
+  reported: 'Reported',
+  assigned: 'Assigned',
+  in_progress: 'In progress',
+  waiting_for_parts: 'Waiting for parts',
+  completed: 'Completed',
+  closed: 'Closed',
+  cancelled: 'Cancelled',
+}
+export const OPEN_JOB_STATUSES: JobStatus[] = [
+  'reported',
+  'assigned',
+  'in_progress',
+  'waiting_for_parts',
+  'completed',
+]
+/** A technician user (userId set) or an external service company (userId null). */
+export interface Assignee {
+  userId: string | null
+  name: string
+  company: string | null
+}
+export interface Job {
+  jobNo: string
+  kind: 'asset' | 'stock'
+  assetId: string | null
+  categoryId: string | null
+  quantity: number | null // stock jobs: how many are affected
+  itemTypeId: string
+  /** "PW-TM-0001 Treadmill" or "Mirror 6x4 ft" */
+  itemLabel: string
+  locationId: string
+  locationName: string
+  problem: string
+  priority: JobPriority
+  outOfService: boolean
+  status: JobStatus
+  assignedTo: Assignee | null
+  assigneeId: string | null // = assignedTo.userId, for queries and rules
+  assignedAt: Ts | null
+  workDone: string
+  partsUsed: string
+  cost: number | null // LKR
+  completedAt: Ts | null
+  closedBy: Actor | null
+  closedAt: Ts | null // also set when cancelled: ends downtime
+  cancelReason: string
+  /** Number of status log entries in jobs/{id}/log, ids "1", "2", ... */
+  logCount: number
+  supplierId: string | null // Phase 3
+  createdBy: Actor // the reporter
+  createdAt: Ts
+  updatedBy: Actor
+  updatedAt: Ts
+}
+export interface JobLogEntry {
+  status: JobStatus
+  note: string
+  by: Actor
+  at: Ts
+}
+
+// ---- notifications (in-app; see DECISIONS)
+export type NotifyEvent = 'transfer_created' | 'job_reported' | 'job_assigned' | 'job_closed'
+export interface AppNotification {
+  event: NotifyEvent
+  title: string
+  body: string
+  link: string
+  /** Who sees it: user ids, role names, and location ids (= that location's managers). */
+  audience: string[]
+  createdBy: Actor
+  createdAt: Ts
+}
+export type NotifyRecipient = 'admin' | 'approver' | 'location_manager' | 'technician'
+export interface NotificationSettings {
+  events: Record<NotifyEvent, { recipients: NotifyRecipient[]; emails: string[] }>
+}

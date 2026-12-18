@@ -122,3 +122,33 @@ describe('historySheet', () => {
     ])
   })
 })
+
+describe('repair history text', () => {
+  const at = { toDate: () => new Date('2026-12-12T05:15:00Z') }
+  const by = { id: 'u1', name: 'Kasun', role: 'admin' as const }
+  const base = { type: 'repair', at, by, jobId: 'j', jobNo: 'JOB-2026-0007' } as const
+  it('matches the spec wording', () => {
+    expect(
+      historyText({
+        ...base,
+        repairer: 'Nimal (Fitness Tech Services)',
+        workDone: 'Belt replaced',
+        cost: 18500,
+      }),
+    ).toBe(
+      '12 Dec 2026: Repaired by Nimal (Fitness Tech Services). Belt replaced. Cost LKR 18,500. Ref JOB-2026-0007',
+    )
+  })
+  it('handles stock, no cost and a trailing full stop', () => {
+    expect(
+      historyText({
+        ...base,
+        repairer: 'Nimal',
+        workDone: 'Reglued.',
+        cost: null,
+        quantity: 2,
+        categoryLabel: 'Mirror 6x4 ft',
+      }),
+    ).toBe('12 Dec 2026: 2 x Mirror 6x4 ft repaired by Nimal. Reglued. Ref JOB-2026-0007')
+  })
+})

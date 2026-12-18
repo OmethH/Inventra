@@ -13,9 +13,10 @@ export interface Photo {
   at: { toDate(): Date }
 }
 
-export async function addAssetPhoto(assetId: string, file: File, by: Actor) {
+/** Photos live in assets/{id}/photos or jobs/{id}/photos. */
+export async function addPhoto(parent: 'assets' | 'jobs', id: string, file: File, by: Actor) {
   const { dataUrl, width, height } = await compressImage(file)
-  await addDoc(collection(db, 'assets', assetId, 'photos'), {
+  await addDoc(collection(db, parent, id, 'photos'), {
     data: dataUrl,
     width,
     height,
@@ -23,6 +24,9 @@ export async function addAssetPhoto(assetId: string, file: File, by: Actor) {
     at: serverTimestamp(),
   })
 }
+
+export const addAssetPhoto = (assetId: string, file: File, by: Actor) =>
+  addPhoto('assets', assetId, file, by)
 
 export const deleteAssetPhoto = (assetId: string, photoId: string) =>
   deleteDoc(doc(db, 'assets', assetId, 'photos', photoId))

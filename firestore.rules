@@ -117,6 +117,13 @@ service cloud.firestore {
           && stampedBy(request.resource.data.by) && request.resource.data.at == request.time
           && request.resource.data.locationIds is list && request.resource.data.locationIds.size() > 0
           && request.resource.data.quantity is int && request.resource.data.quantity > 0;
+        allow create: if repairEntryOk(hid, request.resource.data)
+          && getAfter(jobPath(hid)).data.categoryId == id
+          && request.resource.data.quantity == getAfter(jobPath(hid)).data.quantity
+          && request.resource.data.locationIds == [getAfter(jobPath(hid)).data.locationId]
+          && request.resource.data.categoryLabel is string
+          && request.resource.data.keys().hasOnly(['type', 'at', 'by', 'jobId', 'jobNo', 'repairer', 'workDone',
+                                                   'cost', 'quantity', 'categoryLabel', 'locationIds']);
         allow update, delete: if false;
       }
     }
@@ -170,11 +177,14 @@ service cloud.firestore {
     }
 
     // ---- counters for reference numbers: only ever +1, written inside the transaction that uses the number.
+    function counterUser(id) {
+      return hasRole('admin') || (id.matches('^job-[0-9]{4}$') && hasRole('location_manager'));
+    }
     match /counters/{id} {
-      allow read: if hasRole('admin');
-      allow create: if hasRole('admin') && request.resource.data.keys().hasOnly(['value'])
+      allow read: if counterUser(id);
+      allow create: if counterUser(id) && request.resource.data.keys().hasOnly(['value'])
         && request.resource.data.value == 1;
-      allow update: if hasRole('admin') && request.resource.data.keys().hasOnly(['value'])
+      allow update: if counterUser(id) && request.resource.data.keys().hasOnly(['value'])
         && request.resource.data.value == resource.data.value + 1;
       allow delete: if false;
     }
@@ -186,11 +196,12 @@ service cloud.firestore {
       return hasRole('admin') || hasRole('approver') || (active() && locId in me().locationIds);
     }
     function optString(v) { return v == null || v is string; }
+    function managerOf(locId) { return hasRole('location_manager') && locId in me().locationIds; }
     function validAsset(d) {
       return d.keys().hasOnly(['assetTag', 'itemTypeId', 'itemTypeName', 'name', 'brand', 'model', 'serialNo',
                                'locationId', 'locationName', 'status', 'condition', 'purchaseDate',
                                'purchaseCost', 'warrantyEndDate', 'supplierId', 'photos', 'notes', 'disposal',
-                               'lastTransferId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+                               'lastTransferId', 'lastJobId', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && d.assetTag is string && d.itemTypeId is string && d.itemTypeName is string
         && d.name is string && d.name.size() > 0
         && d.brand is string && d.model is string && d.serialNo is string
@@ -212,11 +223,22 @@ service cloud.firestore {
             || (n.locationId != 'scrap' && !('disposal' in n)
                 && ((disposed && n.status == 'in_use') || (!disposed && n.status == o.status))));
     }
+    function assetPath(id) { return /databases/$(database)/documents/assets/$(id); }
+    function assetRepair(id, n, o) {
+      let j = getAfter(jobPath(n.lastJobId)).data;
+      return changes().hasOnly(['status', 'lastJobId', 'updatedBy', 'updatedAt'])
+        && j.kind == 'asset' && j.assetId == id && j.outOfService == true
+        && ((o.status in ['in_use', 'in_storage'] && n.status == 'under_repair'
+             && !exists(jobPath(n.lastJobId)) && j.status == 'reported')
+            || (o.status == 'under_repair' && n.status == 'in_use' && j.status in ['closed', 'cancelled']
+                && get(jobPath(n.lastJobId)).data.status in ['reported', 'assigned', 'completed']));
+    }
     match /assets/{id} {
       allow read: if canSeeLocation(resource.data.locationId);
       allow create: if hasRole('admin') && validAsset(request.resource.data) && createAuditOk()
         && request.resource.data.status in ['in_use', 'in_storage']
         && !('disposal' in request.resource.data) && !('lastTransferId' in request.resource.data)
+        && !('lastJobId' in request.resource.data)
         && request.resource.data.locationId != 'scrap' && exists(locPath(request.resource.data.locationId))
         && get(typePath(request.resource.data.itemTypeId)).data.trackingMode == 'individual'
         && request.resource.data.assetTag.matches(
@@ -225,9 +247,13 @@ service cloud.firestore {
         && getAfter(typePath(request.resource.data.itemTypeId)).data.inUse == true;
       // Edits: descriptive fields only; status only in_use <-> in_storage.
       // Moves: only through a transfer created in the same transaction that lists this asset.
+      // Repairs: an out-of-service report puts it under repair; closing/cancelling that job returns it.
+      allow update: if (hasRole('admin') || managerOf(resource.data.locationId))
+        && validAsset(request.resource.data) && updateAuditOk()
+        && assetRepair(id, request.resource.data, resource.data);
       allow update: if hasRole('admin') && validAsset(request.resource.data) && updateAuditOk()
         && ((!changes().hasAny(['assetTag', 'itemTypeId', 'itemTypeName', 'locationId', 'locationName',
-                                'disposal', 'lastTransferId'])
+                                'disposal', 'lastTransferId', 'lastJobId'])
              && (request.resource.data.status == resource.data.status
                  || (resource.data.status in ['in_use', 'in_storage']
                      && request.resource.data.status in ['in_use', 'in_storage'])))
@@ -239,6 +265,9 @@ service cloud.firestore {
         allow read: if canSeeLocation(get(/databases/$(database)/documents/assets/$(id)).data.locationId);
         allow create: if hasRole('admin') && request.resource.data.type in ['added', 'transfer']
           && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        allow create: if repairEntryOk(hid, request.resource.data)
+          && getAfter(jobPath(hid)).data.assetId == id
+          && request.resource.data.keys().hasOnly(['type', 'at', 'by', 'jobId', 'jobNo', 'repairer', 'workDone', 'cost']);
         allow update, delete: if false;
       }
 
@@ -294,7 +323,159 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Everything else is closed until its Phase 1 step adds rules.
+    // ---- repair jobs. Every change appends jobs/{id}/log/{logCount} in the same write, and only
+    // the moves below are possible:
+    //   reported -> assigned (admin; also reassign) -> in_progress <-> waiting_for_parts -> completed
+    //   (assignee or admin) -> closed (admin or the location's manager); reported/assigned -> cancelled (admin).
+    function jobPath(id) { return /databases/$(database)/documents/jobs/$(id); }
+    function canSeeJob(j) {
+      return hasRole('admin') || hasRole('approver') || managerOf(j.locationId)
+        || (active() && j.assigneeId == request.auth.uid);
+    }
+    function validJob(d) {
+      return d.keys().hasOnly(['jobNo', 'kind', 'assetId', 'categoryId', 'quantity', 'itemTypeId', 'itemLabel',
+                               'locationId', 'locationName', 'problem', 'priority', 'outOfService', 'status',
+                               'assignedTo', 'assigneeId', 'assignedAt', 'workDone', 'partsUsed', 'cost',
+                               'completedAt', 'closedBy', 'closedAt', 'cancelReason', 'logCount', 'supplierId',
+                               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && d.jobNo is string && d.jobNo.matches('^JOB-[0-9]{4}-[0-9]{4,}$')
+        && d.kind in ['asset', 'stock'] && d.itemTypeId is string && d.itemLabel is string
+        && d.locationId is string && d.locationName is string
+        && d.problem is string && d.problem.size() > 0 && d.problem.size() <= 2000
+        && d.priority in ['low', 'normal', 'urgent'] && d.outOfService is bool
+        && d.status in ['reported', 'assigned', 'in_progress', 'waiting_for_parts', 'completed', 'closed', 'cancelled']
+        && d.workDone is string && d.partsUsed is string && d.cancelReason is string
+        && (d.cost == null || (d.cost is number && d.cost >= 0))
+        && d.logCount is int && optString(d.supplierId)
+        && (d.assignedTo == null
+              ? d.assigneeId == null
+              : (d.assignedTo.keys().hasOnly(['userId', 'name', 'company'])
+                 && d.assignedTo.name is string && d.assignedTo.name.size() > 0
+                 && optString(d.assignedTo.company) && d.assigneeId == d.assignedTo.userId));
+    }
+    function logged(id, d) {
+      return getAfter(/databases/$(database)/documents/jobs/$(id)/log/$(string(d.logCount))).data.status == d.status;
+    }
+    function jobFields(extra) {
+      return changes().hasOnly(['status', 'logCount', 'updatedBy', 'updatedAt'].concat(extra));
+    }
+    function repairHistPath(id, j) {
+      return j.kind == 'asset'
+        ? /databases/$(database)/documents/assets/$(j.assetId)/history/$(id)
+        : /databases/$(database)/documents/categories/$(j.categoryId)/history/$(id);
+    }
+    function jobMove(id, o, n) {
+      let worker = hasRole('admin') || (active() && o.assigneeId == request.auth.uid);
+      return (hasRole('admin') && o.status in ['reported', 'assigned'] && n.status == 'assigned'
+              && jobFields(['assignedTo', 'assigneeId', 'assignedAt'])
+              && n.assignedTo != null && n.assignedAt == request.time
+              && (n.assigneeId == null || 'technician' in get(/databases/$(database)/documents/users/$(n.assigneeId)).data.roles))
+        || (worker && ((o.status == 'assigned' && n.status == 'in_progress')
+                       || (o.status == 'in_progress' && n.status == 'waiting_for_parts')
+                       || (o.status == 'waiting_for_parts' && n.status == 'in_progress'))
+            && jobFields(['workDone', 'partsUsed', 'cost']))
+        || (worker && o.status in ['in_progress', 'waiting_for_parts'] && n.status == 'completed'
+            && n.workDone.size() > 0 && n.completedAt == request.time
+            && jobFields(['workDone', 'partsUsed', 'cost', 'completedAt']))
+        || ((hasRole('admin') || managerOf(o.locationId)) && o.status == 'completed' && n.status == 'closed'
+            && jobFields(['closedBy', 'closedAt']) && stampedBy(n.closedBy) && n.closedAt == request.time
+            && existsAfter(repairHistPath(id, o)))
+        || (hasRole('admin') && o.status in ['reported', 'assigned'] && n.status == 'cancelled'
+            && n.cancelReason.size() > 0 && jobFields(['cancelReason', 'closedBy', 'closedAt'])
+            && stampedBy(n.closedBy) && n.closedAt == request.time);
+    }
+    // A repair history entry (doc id = job id, so one per job) is written by the close of that job.
+    function repairEntryOk(hid, h) {
+      let j = getAfter(jobPath(hid)).data;
+      return h.type == 'repair' && get(jobPath(hid)).data.status == 'completed' && j.status == 'closed'
+        && stampedBy(h.by) && h.at == request.time && h.jobId == hid && h.jobNo == j.jobNo
+        && h.repairer is string && h.repairer.size() > 0 && h.workDone == j.workDone && h.cost == j.cost;
+    }
+    match /jobs/{id} {
+      allow read: if canSeeJob(resource.data);
+      allow create: if validJob(request.resource.data) && createAuditOk()
+        && (hasRole('admin') || managerOf(request.resource.data.locationId))
+        && jobCreateOk(request.resource.data) && logged(id, request.resource.data);
+      allow update: if validJob(request.resource.data) && updateAuditOk()
+        && request.resource.data.logCount == resource.data.logCount + 1 && logged(id, request.resource.data)
+        && jobMove(id, resource.data, request.resource.data);
+      allow delete: if false;
+
+      match /log/{n} {
+        allow read: if canSeeJob(get(jobPath(id)).data);
+        allow create: if n == string(getAfter(jobPath(id)).data.logCount)
+          && request.resource.data.keys().hasOnly(['status', 'note', 'by', 'at'])
+          && request.resource.data.status == getAfter(jobPath(id)).data.status
+          && request.resource.data.note is string && request.resource.data.note.size() <= 2000
+          && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+      // Fault photos, same format as asset photos. The reporter or an admin adds them.
+      match /photos/{pid} {
+        allow read: if canSeeJob(get(jobPath(id)).data);
+        allow create: if (hasRole('admin') || get(jobPath(id)).data.createdBy.id == request.auth.uid)
+          && request.resource.data.keys().hasOnly(['data', 'width', 'height', 'by', 'at'])
+          && request.resource.data.data is string
+          && request.resource.data.data.matches('^data:image/jpeg;base64,.*')
+          && request.resource.data.data.size() <= 210000
+          && request.resource.data.width is int && request.resource.data.height is int
+          && stampedBy(request.resource.data.by) && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+    }
+    function jobCreateOk(d) {
+      return d.status == 'reported' && d.logCount == 1 && d.locationId != 'scrap'
+        && d.locationName == get(locPath(d.locationId)).data.name
+        && d.assignedTo == null && d.assignedAt == null && d.completedAt == null
+        && d.closedBy == null && d.closedAt == null && d.workDone == '' && d.partsUsed == ''
+        && d.cost == null && d.cancelReason == ''
+        && ((d.kind == 'asset' && d.categoryId == null && d.quantity == null
+             && get(assetPath(d.assetId)).data.locationId == d.locationId
+             && get(assetPath(d.assetId)).data.itemTypeId == d.itemTypeId
+             && !(get(assetPath(d.assetId)).data.status in ['scrapped', 'sold']))
+            || (d.kind == 'stock' && d.assetId == null && d.quantity is int && d.quantity > 0
+                && get(/databases/$(database)/documents/stock/$(d.locationId + '_' + d.categoryId)).data.quantity >= d.quantity
+                && get(catPath(d.categoryId)).data.itemTypeId == d.itemTypeId));
+    }
+
+    // ---- in-app notifications: one doc per event; `audience` holds user ids, role names and
+    // location ids (= that location's managers). Anyone active may raise one for an action they take.
+    function myAudience() {
+      return [request.auth.uid].concat(me().roles)
+        .concat('location_manager' in me().roles ? me().locationIds : []);
+    }
+    match /notifications/{id} {
+      allow read: if active() && resource.data.audience.hasAny(myAudience());
+      allow create: if active()
+        && request.resource.data.keys().hasOnly(['event', 'title', 'body', 'link', 'audience', 'createdBy', 'createdAt'])
+        && request.resource.data.event in ['transfer_created', 'job_reported', 'job_assigned', 'job_closed']
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.body is string && request.resource.data.body.size() <= 1000
+        && request.resource.data.link is string && request.resource.data.link.matches('^/[a-z].*')
+        && request.resource.data.audience is list && request.resource.data.audience.size() > 0
+        && request.resource.data.audience.size() <= 30
+        && stampedBy(request.resource.data.createdBy) && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // Per-user read state for the bell.
+    match /users/{uid}/private/notifications {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if active() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['readIds', 'allReadAt'])
+        && request.resource.data.readIds is list && request.resource.data.readIds.size() <= 200
+        && (request.resource.data.allReadAt == null || request.resource.data.allReadAt is timestamp);
+    }
+
+    // ---- app settings (super_admin). settings/notifications: recipients per event.
+    match /settings/{id} {
+      allow read: if active();
+      allow write: if hasRole('super_admin') && id == 'notifications'
+        && request.resource.data.keys().hasOnly(['events', 'updatedBy', 'updatedAt'])
+        && request.resource.data.events is map
+        && stampedBy(request.resource.data.updatedBy) && request.resource.data.updatedAt == request.time;
+    }
+
+    // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;
     }
