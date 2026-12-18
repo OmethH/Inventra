@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { fmtDateTime, historyText, transferLineText, historySheet } from './format'
+import {
+  addDays,
+  fmtDateTime,
+  historyText,
+  isoDate,
+  transferLineText,
+  historySheet,
+  underWarranty,
+} from './format'
 import type { Actor, Transfer } from './types'
 
 // 11 Dec 2026 10:45 in Colombo (UTC+5:30)
@@ -183,5 +191,20 @@ describe('bill history text', () => {
     ).toBe(
       '12 Dec 2026: 6 x Dumbbell 10 kg at Branch 1 purchased from ABC Fitness Supplies. Bill BILL-2026-0003 approved by R. Perera',
     )
+  })
+})
+
+describe('dates and warranty', () => {
+  it('formats the Colombo calendar date', () => {
+    // 20:00 UTC on 31 Dec is already 1 Jan in Colombo (UTC+5:30)
+    expect(isoDate(new Date('2026-12-31T20:00:00Z'))).toBe('2027-01-01')
+  })
+  it('adds days across months', () => {
+    expect(addDays('2026-12-30', 3)).toBe('2027-01-02')
+  })
+  it('knows when a warranty still runs', () => {
+    expect(underWarranty({ warrantyEndDate: '2026-12-18' }, '2026-12-18')).toBe(true)
+    expect(underWarranty({ warrantyEndDate: '2026-12-17' }, '2026-12-18')).toBe(false)
+    expect(underWarranty({ warrantyEndDate: null }, '2026-12-18')).toBe(false)
   })
 })

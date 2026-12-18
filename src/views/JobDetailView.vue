@@ -16,10 +16,11 @@ import { useAuth } from '@/stores/auth'
 import AssetPhotos from '@/components/AssetPhotos.vue'
 import SupplierPicker from '@/components/SupplierPicker.vue'
 import { moveJob, nextMoves, repairerLabel, ageDays } from '@/services/jobs'
-import { fmtDateTime, fmtLKR } from '@/shared/format'
+import { fmtDate, fmtDateTime, fmtLKR, underWarranty } from '@/shared/format'
 import {
   JOB_STATUS_LABELS,
   OPEN_JOB_STATUSES,
+  type Asset,
   type Job,
   type JobLogEntry,
   type JobStatus,
@@ -61,6 +62,53 @@ watch(
   { immediate: true },
 )
 onScopeDispose(() => unsubs.forEach((u) => u()))
+
+// Warranty (Phase 4 E): the machine's supplier fixes it free while the warranty runs.
+const asset = ref<Asset | null>(null)
+let unsubAsset: Unsubscribe | null = null
+watch(
+  () => job.value?.assetId,
+  (id) => {
+    unsubAsset?.()
+    asset.value = null
+    if (id)
+      unsubAsset = onSnapshot(
+        doc(db, 'assets', id),
+        (s) => (asset.value = (s.data() as Asset) ?? null),
+        () => (asset.value = null), // technicians cannot read equipment records
+      )
+  },
+)
+onScopeDispose(() => unsubAsset?.())
+const warranty = computed(() => (asset.value && underWarranty(asset.value) ? asset.value : null))
+const canAssignWarranty = computed(
+  () =>
+    !!warranty.value?.supplierId &&
+    auth.hasRole('admin') &&
+    ['reported', 'assigned'].includes(job.value!.status) &&
+    job.value!.supplierId !== warranty.value.supplierId,
+)
+async function assignToWarrantySupplier() {
+  const j = job.value!
+  const a = warranty.value!
+  const name = a.supplierName || 'Warranty supplier'
+  error.value = ''
+  try {
+    await moveJob(
+      j.id,
+      j.status,
+      'assigned',
+      {
+        note: `Under warranty until ${fmtDate(new Date(a.warrantyEndDate + 'T00:00:00'))}`,
+        assignedTo: { userId: null, name, company: name },
+        supplierId: a.supplierId,
+      },
+      auth.actor(),
+    )
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
 
 const me = computed(() => ({
   uid: auth.user?.uid ?? '',
@@ -219,6 +267,29 @@ async function confirmMove() {
           {{ moveLabel(to) }}
         </v-btn>
       </div>
+
+      <v-alert
+        v-if="warranty"
+        type="success"
+        variant="tonal"
+        icon="mdi-shield-check"
+        class="mb-4"
+        :title="`Under warranty until ${fmtDate(new Date(warranty.warrantyEndDate + 'T00:00:00'))}`"
+      >
+        {{
+          warranty.supplierName
+            ? `Supplier: ${warranty.supplierName}. Ask them to repair it under warranty.`
+            : 'No supplier recorded on this machine.'
+        }}
+        <template v-if="canAssignWarranty" #append>
+          <v-btn color="success" variant="flat" @click="assignToWarrantySupplier">
+            Assign to {{ warranty.supplierName }}
+          </v-btn>
+        </template>
+      </v-alert>
+      <v-alert v-if="error && !dialog" type="error" density="compact" class="mb-4">{{
+        error
+      }}</v-alert>
 
       <v-row>
         <v-col cols="12" md="6">

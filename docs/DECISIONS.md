@@ -71,3 +71,7 @@ Newest at the bottom. Each entry: what, why, and when to revisit.
 54. **"Items supplied" is derived from approved bills and items' supplier field**, not stored separately.
 55. **Supplier free text migration** is a one-off admin script (`scripts/migrate-suppliers.ts`, dry-run by default). Stock purchase notes in history keep their text: history is append-only.
 56. **Job assignment can name a servicing supplier**, so the supplier page lists its repair jobs.
+
+## Phase 4: extras
+
+57. **Warranty (E) is read-only logic in the app**: a job on a machine whose `warrantyEndDate` is today or later shows a banner with the supplier, and an admin can assign the job to that supplier in one click (an external assignment with `supplierId`). The "warranty ending" report filters equipment by end date in Colombo time.

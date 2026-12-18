@@ -77,8 +77,9 @@ const spend = computed(() =>
                 <tr>
                   <th>Phone</th>
                   <td>
-                    <a v-if="supplier.phone" :href="`tel:${supplier.phone}`">{{ supplier.phone }}</a
-                    ><span v-else>—</span>
+                    <a v-if="supplier.phone" :href="`tel:${supplier.phone}`">{{
+                      supplier.phone
+                    }}</a><span v-else>—</span>
                   </td>
                 </tr>
                 <tr>
@@ -86,8 +87,7 @@ const spend = computed(() =>
                   <td>
                     <a v-if="supplier.email" :href="`mailto:${supplier.email}`">{{
                       supplier.email
-                    }}</a
-                    ><span v-else>—</span>
+                    }}</a><span v-else>—</span>
                   </td>
                 </tr>
                 <tr>

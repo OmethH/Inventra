@@ -18,6 +18,16 @@ const timeFmt = new Intl.DateTimeFormat('en-GB', {
 export const fmtDate = (d: Date) => dateFmt.format(d)
 /** `11 Dec 2026, 10:45` */
 export const fmtDateTime = (d: Date) => `${fmtDate(d)}, ${timeFmt.format(d)}`
+const isoFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }) // en-CA gives YYYY-MM-DD
+/** Calendar date in Colombo as `YYYY-MM-DD`. */
+export const isoDate = (d: Date = new Date()) => isoFmt.format(d)
+/** `YYYY-MM-DD` plus n days (calendar arithmetic, no time zone involved). */
+export const addDays = (iso: string, n: number) =>
+  new Date(Date.parse(iso + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
+/** Warranty still running on `today` (YYYY-MM-DD). */
+export const underWarranty = (a: { warrantyEndDate: string | null }, today = isoDate()) =>
+  !!a.warrantyEndDate && a.warrantyEndDate >= today
+
 /** `LKR 18,500` */
 export const fmtLKR = (n: number) =>
   `LKR ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`

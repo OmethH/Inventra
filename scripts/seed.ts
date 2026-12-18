@@ -121,6 +121,18 @@ async function main() {
   else await seedBase()
   await seedJobs()
   await seedSuppliers()
+  await linkDemoSuppliers()
+}
+
+/** Seeded machines were bought from ABC Fitness Supplies (they are under warranty, for Phase 4 E). */
+async function linkDemoSuppliers() {
+  const abc = (await db.collection('suppliers').where('name', '==', 'ABC Fitness Supplies').get())
+    .docs[0]
+  if (!abc) return
+  const seeded = await db.collection('assets').where('createdBy.id', '==', 'seed').get()
+  const todo = seeded.docs.filter((d) => !d.data().supplierId)
+  for (const d of todo) await d.ref.update({ supplierId: abc.id, supplierName: abc.data().name })
+  if (todo.length) console.log(`Linked ${todo.length} demo machines to ${abc.data().name}.`)
 }
 
 /** Demo suppliers (Phase 3), added once. Bills are uploaded through the app (see README). */
