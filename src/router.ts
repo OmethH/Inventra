@@ -73,6 +73,38 @@ export const router = createRouter({
       meta: { roles: ['super_admin'] },
     },
     {
+      path: '/suppliers',
+      component: () => import('@/views/SuppliersView.vue'),
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
+      path: '/suppliers/:id',
+      component: () => import('@/views/SupplierDetailView.vue'),
+      props: true,
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
+      path: '/bills',
+      component: () => import('@/views/BillsView.vue'),
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
+      path: '/bills/:id',
+      component: () => import('@/views/BillDetailView.vue'),
+      props: true,
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
+      path: '/approvals',
+      component: () => import('@/views/ApprovalsView.vue'),
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
+      path: '/reports',
+      component: () => import('@/views/ReportsView.vue'),
+      meta: { roles: ['admin', 'approver'] },
+    },
+    {
       path: '/import',
       component: () => import('@/views/ImportView.vue'),
       meta: { roles: ['admin'] },

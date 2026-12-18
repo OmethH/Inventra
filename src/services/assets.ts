@@ -15,7 +15,8 @@ export interface AssetForm {
   purchaseDate: string | null // YYYY-MM-DD
   purchaseCost: number | null // LKR
   warrantyEndDate: string | null
-  supplierId: string | null // free text until Phase 3 suppliers
+  supplierId: string | null // suppliers/{id}
+  supplierName: string | null
   notes: string
 }
 
@@ -33,6 +34,7 @@ export function cleanAssetForm(f: AssetForm): AssetForm {
     purchaseDate: opt(f.purchaseDate),
     warrantyEndDate: opt(f.warrantyEndDate),
     supplierId: opt(f.supplierId),
+    supplierName: opt(f.supplierId) ? opt(f.supplierName) : null,
     purchaseCost: cost === null || cost === '' ? null : Number(cost),
   }
 }

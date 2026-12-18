@@ -120,6 +120,37 @@ async function main() {
     console.log('Base seed data already present; skipping it.')
   else await seedBase()
   await seedJobs()
+  await seedSuppliers()
+}
+
+/** Demo suppliers (Phase 3), added once. Bills are uploaded through the app (see README). */
+async function seedSuppliers() {
+  if (!(await db.collection('suppliers').limit(1).get()).empty) return
+  const list = [
+    {
+      name: 'ABC Fitness Supplies',
+      contactPerson: 'Ruwan Silva',
+      phone: '0771234567',
+      supplies: ['equipment', 'parts'],
+    },
+    {
+      name: 'Fitness Tech Services',
+      contactPerson: 'Nimal Perera',
+      phone: '0712345678',
+      supplies: ['servicing', 'parts'],
+    },
+    {
+      name: 'Lanka Glass & Mirrors',
+      contactPerson: 'Sunil Jayasinghe',
+      phone: '0112345678',
+      supplies: ['equipment'],
+    },
+  ]
+  for (const s of list)
+    await db
+      .collection('suppliers')
+      .add({ email: '', address: '', notes: '', active: true, ...s, ...audit })
+  console.log(`Seeded ${list.length} suppliers.`)
 }
 
 /** Two demo repair jobs (Phase 2), added once: an urgent out-of-service treadmill assigned to the
@@ -237,9 +268,7 @@ async function seedJobs() {
   }
   batch.set(counterRef, { value: n })
   await batch.commit()
-  console.log(
-    `Seeded demo repair jobs; last number JOB-${year}-${String(n).padStart(4, '0')}.`,
-  )
+  console.log(`Seeded demo repair jobs; last number JOB-${year}-${String(n).padStart(4, '0')}.`)
 }
 
 async function seedBase() {

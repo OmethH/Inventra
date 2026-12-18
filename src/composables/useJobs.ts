@@ -18,7 +18,9 @@ export type JobRow = Job & { id: string }
  * Admins/approvers: all. Managers: their locations. Technicians: jobs assigned to them.
  * A user with both roles gets both queries, merged.
  */
-export function useJobs(filter: Ref<{ locationId?: string; assetId?: string }>) {
+export function useJobs(
+  filter: Ref<{ locationId?: string; assetId?: string; supplierId?: string }>,
+) {
   const auth = useAuth()
   const rows = ref<JobRow[]>([])
   const loading = ref(true)
@@ -29,18 +31,22 @@ export function useJobs(filter: Ref<{ locationId?: string; assetId?: string }>) 
       [
         filter.value.locationId,
         filter.value.assetId,
+        filter.value.supplierId,
         auth.user?.uid,
         auth.hasRole('admin', 'approver'),
         auth.roles.join(),
         auth.locationIds.join(),
       ] as const,
-    ([loc, assetId, uid, seesAll]) => {
+    ([loc, assetId, supplierId, uid, seesAll]) => {
       unsubs.forEach((u) => u())
       unsubs = []
       rows.value = []
       loading.value = true
       if (!uid) return
-      const extra: QueryConstraint[] = assetId ? [where('assetId', '==', assetId)] : []
+      const extra: QueryConstraint[] = [
+        ...(assetId ? [where('assetId', '==', assetId)] : []),
+        ...(supplierId ? [where('supplierId', '==', supplierId)] : []),
+      ]
       const own = auth.locationIds.slice(0, 30)
       const queries: QueryConstraint[][] = []
       if (seesAll) queries.push(loc ? [where('locationId', '==', loc)] : [])

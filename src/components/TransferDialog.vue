@@ -6,8 +6,10 @@ import { useCatalog } from '@/stores/catalog'
 import { useAssets, useStock } from '@/composables/useAssets'
 import { createTransfer, validateTransferInput, type TransferInput } from '@/services/transfers'
 import { SCRAP_ID, type Disposal } from '@/shared/types'
+import { requestDisposal } from '@/services/disposals'
 
-const props = defineProps<{ fromId?: string; assetId?: string }>()
+/** To Scrap: instead of moving, sends one disposal request per item for an approver (Phase 3). */
+const props = defineProps<{ fromId?: string; assetId?: string; toId?: string }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ done: [{ id: string; transferNo: string }] }>()
 const auth = useAuth()
@@ -60,7 +62,7 @@ watch(open, (o) => {
   if (!o) return
   error.value = ''
   fromSel.value = props.fromId ?? ''
-  toSel.value = ''
+  toSel.value = props.toId ?? ''
   assetIds.value = props.assetId ? [props.assetId] : []
   lines.value = []
   reason.value = ''
@@ -97,13 +99,65 @@ const over = computed(() =>
   lines.value.find((l) => l.categoryId && Number(l.quantity) > available(l.categoryId)),
 )
 
+const requested = ref(0)
+async function requestScrap() {
+  const items = [
+    ...assetIds.value.map((id) => ({ kind: 'asset' as const, id })),
+    ...input.value.stock.map((l) => ({ kind: 'stock' as const, ...l })),
+  ]
+  if (!items.length) return (error.value = 'Add at least one item.')
+  if (outcome.value === 'sold' && items.length > 1)
+    return (error.value = 'Send one item per sale request, so each has its own buyer and amount.')
+  if (!reason.value.trim()) return (error.value = 'Give a reason for the disposal.')
+  const from = input.value.from
+  for (const it of items) {
+    const base = {
+      from,
+      outcome: outcome.value,
+      buyer: buyer.value,
+      amount: amount.value,
+      reason: reason.value,
+    }
+    if (it.kind === 'asset') {
+      const a = assetsHere.value.find((x) => x.id === it.id)!
+      await requestDisposal(
+        {
+          ...base,
+          asset: { id: a.id, label: `${a.assetTag} ${a.name}`, itemTypeId: a.itemTypeId },
+        },
+        auth.actor(),
+      )
+    } else {
+      const st = stockHere.value.find((x) => x.categoryId === it.categoryId)!
+      await requestDisposal(
+        {
+          ...base,
+          stock: {
+            categoryId: it.categoryId,
+            quantity: it.quantity,
+            label: `${st.itemTypeName} ${st.categoryName}`,
+            itemTypeId: st.itemTypeId,
+          },
+        },
+        auth.actor(),
+      )
+    }
+    requested.value++
+  }
+  open.value = false
+}
+
 async function save() {
   error.value = over.value
     ? `Only ${available(over.value.categoryId)} available for one of the stock lines.`
-    : (validateTransferInput(input.value) ?? '')
+    : toScrap.value
+      ? ''
+      : (validateTransferInput(input.value) ?? '')
   if (error.value) return
   saving.value = true
+  requested.value = 0
   try {
+    if (toScrap.value) return await requestScrap()
     const result = await createTransfer(input.value, auth.actor())
     open.value = false
     emit('done', result)
@@ -120,7 +174,7 @@ async function save() {
 
 <template>
   <v-dialog v-model="open" max-width="720" :fullscreen="$vuetify.display.xs" scrollable>
-    <v-card title="New transfer">
+    <v-card :title="toScrap ? 'Dispose (needs approval)' : 'New transfer'">
       <v-card-text>
         <v-row dense>
           <v-col cols="12" sm="6"
@@ -186,7 +240,11 @@ async function save() {
         </template>
 
         <v-card v-if="toScrap" variant="tonal" color="warning" class="pa-3 mb-3">
-          <div class="text-subtitle-2 mb-2">Disposal</div>
+          <div class="text-subtitle-2 mb-1">Disposal request</div>
+          <p class="text-body-2 mb-2">
+            Nothing moves yet: each item becomes a request on the Approvals page. When an approver
+            approves it, it moves to Scrap with this outcome.
+          </p>
           <v-radio-group v-model="outcome" inline hide-details>
             <v-radio label="Scrapped" value="scrapped" />
             <v-radio label="Sold" value="sold" />
@@ -209,13 +267,16 @@ async function save() {
         </v-card>
 
         <v-text-field v-model="reason" label="Reason / note" />
-        <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+        <v-alert v-if="error" type="error" density="compact">
+          {{ error
+          }}<template v-if="requested"> ({{ requested }} request(s) were already sent.)</template>
+        </v-alert>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
         <v-btn @click="open = false">Cancel</v-btn>
         <v-btn color="primary" variant="flat" :loading="saving" @click="save">
-          {{ toScrap ? 'Dispose' : 'Transfer' }}
+          {{ toScrap ? 'Request disposal' : 'Transfer' }}
         </v-btn>
       </v-card-actions>
     </v-card>

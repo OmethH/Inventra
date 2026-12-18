@@ -12,6 +12,7 @@ const base: AssetForm = {
   purchaseCost: null,
   warrantyEndDate: ' ',
   supplierId: '  ',
+  supplierName: 'Stale',
   notes: '',
 }
 
@@ -23,6 +24,7 @@ describe('cleanAssetForm', () => {
     expect(c.purchaseDate).toBeNull()
     expect(c.warrantyEndDate).toBeNull()
     expect(c.supplierId).toBeNull()
+    expect(c.supplierName).toBeNull()
   })
   it('turns a typed cost into a number and blank cost into null', () => {
     expect(

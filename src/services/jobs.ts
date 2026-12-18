@@ -214,6 +214,8 @@ export async function reportJob(r: ReportInput, by: Actor): Promise<{ id: string
 export interface MoveInput {
   note?: string
   assignedTo?: Assignee
+  /** External servicing supplier from the directory (Phase 3). */
+  supplierId?: string | null
   workDone?: string
   partsUsed?: string
   cost?: number | null
@@ -277,6 +279,7 @@ export async function moveJob(
       }
       patch.assigneeId = a.userId
       patch.assignedAt = now
+      patch.supplierId = a.userId ? null : (input.supplierId ?? null)
     }
     if (['in_progress', 'waiting_for_parts', 'completed'].includes(to)) {
       patch.workDone = (input.workDone ?? j.workDone).trim()

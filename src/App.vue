@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBills, useDisposals } from '@/composables/useApprovals'
 import NotificationBell from '@/components/NotificationBell.vue'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,7 +18,7 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
   { title: 'Home', icon: 'mdi-home', to: '/' },
   {
     title: 'Equipment',
-    icon: 'mdi-treadmill',
+    icon: 'mdi-weight-lifter',
     to: '/equipment',
     roles: ['admin', 'approver', 'location_manager'],
   },
@@ -45,6 +46,15 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/jobs',
     roles: ['admin', 'approver', 'location_manager', 'technician'],
   },
+  { title: 'Suppliers', icon: 'mdi-truck', to: '/suppliers', roles: ['admin', 'approver'] },
+  { title: 'Bills', icon: 'mdi-receipt-text', to: '/bills', roles: ['admin', 'approver'] },
+  {
+    title: 'Approvals',
+    icon: 'mdi-check-decagram',
+    to: '/approvals',
+    roles: ['admin', 'approver'],
+  },
+  { title: 'Reports', icon: 'mdi-chart-box', to: '/reports', roles: ['admin', 'approver'] },
   { title: 'Import', icon: 'mdi-file-upload', to: '/import', roles: ['admin'] },
   { title: 'Item types', icon: 'mdi-shape', to: '/settings/item-types', roles: ['admin'] },
   { title: 'Users', icon: 'mdi-account-multiple', to: '/users', roles: ['super_admin'] },
@@ -57,6 +67,13 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
 ]
 const visibleNav = computed(() => nav.filter((n) => !n.roles || auth.hasRole(...n.roles)))
 const roleLabel = computed(() => (auth.primaryRole ? ROLE_LABELS[auth.primaryRole] : ''))
+
+// Approvals badge: what is waiting for a decision.
+const { rows: pendingBills } = useBills(computed(() => ({ pendingOnly: true })))
+const { rows: pendingDisposals } = useDisposals(computed(() => ({ pendingOnly: true })))
+const pendingApprovals = computed(() =>
+  auth.hasRole('admin', 'approver') ? pendingBills.value.length + pendingDisposals.value.length : 0,
+)
 
 async function logout() {
   await auth.logout()
@@ -78,7 +95,11 @@ async function logout() {
             :prepend-icon="n.icon"
             :title="n.title"
             :exact="n.to === '/'"
-          />
+          >
+            <template v-if="n.to === '/approvals' && pendingApprovals" #append>
+              <v-badge :content="pendingApprovals" color="error" inline />
+            </template>
+          </v-list-item>
         </v-list>
       </v-navigation-drawer>
       <v-app-bar color="primary" density="comfortable">

@@ -34,6 +34,19 @@ export interface ImportContext {
   types: { id: string; code: string; name: string; trackingMode: string; active: boolean }[]
   locations: { id: string; code: string; name: string; type: string; active: boolean }[]
   categories: { id: string; itemTypeId: string; name: string; active: boolean }[]
+  /** Optional: when given, the Supplier column must name one of these (case-insensitive). */
+  suppliers?: { id: string; name: string; active: boolean }[]
+}
+
+/** Matches the Supplier column to the directory. Blank = no supplier. */
+function findSupplier(name: string, ctx: ImportContext, errors: string[]) {
+  if (!name) return null
+  if (!ctx.suppliers) return { id: null, name } // no directory given: keep the name only
+  const norm = (x: string) => x.replace(/\s+/g, ' ').trim().toLowerCase()
+  const s = ctx.suppliers.find((x) => norm(x.name) === norm(name))
+  if (!s) errors.push(`Unknown supplier "${name}". Add it under Suppliers first, or leave it blank`)
+  else if (!s.active) errors.push(`Supplier ${s.name} is inactive`)
+  return s ? { id: s.id, name: s.name } : null
 }
 export interface EquipmentRow {
   kind: 'equipment'
@@ -142,6 +155,7 @@ export function validateEquipment(sheet: Sheet, ctx: ImportContext): EquipmentRo
     const wd = normaliseDate(get('Warranty end'))
     if (pd.error) errors.push(`Purchase date: ${pd.error}`)
     if (wd.error) errors.push(`Warranty end: ${wd.error}`)
+    const sup = findSupplier(text(get('Supplier')), ctx, errors)
     return {
       kind: 'equipment' as const,
       rowNo,
@@ -158,7 +172,8 @@ export function validateEquipment(sheet: Sheet, ctx: ImportContext): EquipmentRo
         purchaseDate: pd.value,
         purchaseCost: money(get('Purchase cost'), 'Purchase cost', errors),
         warrantyEndDate: wd.value,
-        supplierId: text(get('Supplier')) || null,
+        supplierId: sup?.id ?? null,
+        supplierName: sup?.id ? sup.name : null,
         notes: text(get('Notes')),
       },
     }
@@ -183,6 +198,7 @@ export function validateStock(sheet: Sheet, ctx: ImportContext): StockRow[] {
       errors.push('Quantity must be a whole number of at least 1')
     const pd = normaliseDate(get('Purchase date'))
     if (pd.error) errors.push(`Purchase date: ${pd.error}`)
+    const sup = findSupplier(text(get('Supplier')), ctx, errors)
     return {
       kind: 'stock' as const,
       rowNo,
@@ -194,7 +210,8 @@ export function validateStock(sheet: Sheet, ctx: ImportContext): StockRow[] {
       purchase: {
         date: pd.value,
         cost: money(get('Total cost'), 'Total cost', errors),
-        supplier: text(get('Supplier')) || null,
+        supplier: sup?.name ?? null,
+        supplierId: sup?.id ?? null,
       },
       note: text(get('Note')),
     }
@@ -297,6 +314,9 @@ export function templateSheets(ctx: ImportContext): Sheet[] {
         ...ctx.locations
           .filter((l) => l.active && l.id !== SCRAP_ID)
           .map((l) => ['Location', l.code, l.name, ''] as Cell[]),
+        ...(ctx.suppliers ?? [])
+          .filter((x) => x.active)
+          .map((x) => ['Supplier', '', x.name, 'Use the name exactly'] as Cell[]),
         ...ctx.types
           .filter((t) => t.active)
           .map(

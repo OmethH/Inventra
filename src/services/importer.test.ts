@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normaliseDate, validateWorkbook, type ImportContext } from './importer'
+import { normaliseDate, validateEquipment, validateWorkbook, type ImportContext } from './importer'
 
 const ctx: ImportContext = {
   types: [
@@ -110,4 +110,32 @@ describe('normaliseDate', () => {
     expect(normaliseDate('').value).toBeNull()
   })
   it('rejects nonsense', () => expect(normaliseDate('next week').error).toMatch(/not a date/))
+})
+
+describe('supplier column', () => {
+  const ctx2 = {
+    types: [{ id: 'tm', code: 'TM', name: 'Treadmill', trackingMode: 'individual', active: true }],
+    locations: [{ id: 'b1', code: 'B1', name: 'Branch 1', type: 'branch', active: true }],
+    categories: [],
+    suppliers: [{ id: 's1', name: 'ABC Fitness', active: true }],
+  }
+  const sheet = (sup: string) => ({
+    name: 'Equipment',
+    rows: [
+      ['Type code*', 'Location code*', 'Serial no', 'Supplier'],
+      ['TM', 'B1', 'X', sup],
+    ],
+  })
+  it('matches the directory case-insensitively', () => {
+    const [r] = validateEquipment(sheet(' abc  fitness '), ctx2)
+    expect(r.errors).toEqual([])
+    expect(r.kind === 'equipment' && [r.form.supplierId, r.form.supplierName]).toEqual([
+      's1',
+      'ABC Fitness',
+    ])
+  })
+  it('rejects an unknown supplier and allows blank', () => {
+    expect(validateEquipment(sheet('Nobody Ltd'), ctx2)[0].errors[0]).toMatch(/Unknown supplier/)
+    expect(validateEquipment(sheet(''), ctx2)[0].errors).toEqual([])
+  })
 })

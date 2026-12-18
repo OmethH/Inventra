@@ -7,8 +7,15 @@ import { useLocations } from '@/stores/locations'
 import type { AssetRow } from '@/composables/useAssets'
 import { createAsset, updateAsset, type AssetForm } from '@/services/assets'
 import { ASSET_STATUS_LABELS, CONDITIONS, EDITABLE_STATUSES } from '@/shared/types'
+import SupplierPicker from '@/components/SupplierPicker.vue'
+import { linkToBill } from '@/services/bills'
 
-const props = defineProps<{ asset: AssetRow | null; locationId?: string }>() // asset null = create
+/** asset null = create. fromBill: adding an item straight from a pending bill (pre-filled, then linked). */
+const props = defineProps<{
+  asset: AssetRow | null
+  locationId?: string
+  fromBill?: { id: string; supplierId: string; supplierName: string; billDate: string }
+}>()
 const open = defineModel<boolean>({ required: true })
 const auth = useAuth()
 const catalog = useCatalog()
@@ -26,6 +33,7 @@ const blank = (): AssetForm => ({
   purchaseCost: null,
   warrantyEndDate: null,
   supplierId: null,
+  supplierName: null,
   notes: '',
 })
 const form = ref<AssetForm>(blank())
@@ -73,6 +81,7 @@ watch(open, (o) => {
       purchaseCost,
       warrantyEndDate,
       supplierId,
+      supplierName,
       notes,
     } = a
     form.value = {
@@ -86,10 +95,17 @@ watch(open, (o) => {
       purchaseCost,
       warrantyEndDate,
       supplierId,
+      supplierName: supplierName ?? null,
       notes,
     }
   } else {
     form.value = blank()
+    if (props.fromBill)
+      Object.assign(form.value, {
+        supplierId: props.fromBill.supplierId,
+        supplierName: props.fromBill.supplierName,
+        purchaseDate: props.fromBill.billDate,
+      })
     itemTypeId.value = ''
     selectedLocation.value = props.locationId ?? ''
   }
@@ -119,7 +135,8 @@ async function save() {
         auth.actor(),
       )
       open.value = false
-      router.push(`/equipment/${id}`)
+      if (props.fromBill) await linkToBill(props.fromBill.id, { assetIds: [id] }, auth.actor())
+      else router.push(`/equipment/${id}`)
     }
   } catch (e) {
     error.value =
@@ -196,10 +213,11 @@ async function save() {
               <v-text-field v-model="form.warrantyEndDate" label="Warranty ends" type="date" />
             </v-col>
             <v-col cols="12" sm="6">
-              <v-text-field
+              <SupplierPicker
                 v-model="form.supplierId"
-                label="Supplier"
-                hint="Supplier directory comes in Phase 3"
+                kind="equipment"
+                :disabled="!!fromBill"
+                @picked="(s) => (form.supplierName = s?.name ?? null)"
               />
             </v-col>
             <v-col cols="12"

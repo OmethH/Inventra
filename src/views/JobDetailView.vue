@@ -14,6 +14,7 @@ import {
 import { db } from '@/firebase'
 import { useAuth } from '@/stores/auth'
 import AssetPhotos from '@/components/AssetPhotos.vue'
+import SupplierPicker from '@/components/SupplierPicker.vue'
 import { moveJob, nextMoves, repairerLabel, ageDays } from '@/services/jobs'
 import { fmtDateTime, fmtLKR } from '@/shared/format'
 import {
@@ -102,6 +103,7 @@ const external = ref(false)
 const techId = ref('')
 const company = ref('')
 const vendorName = ref('')
+const supplierId = ref<string | null>(null)
 const workDone = ref('')
 const partsUsed = ref('')
 const cost = ref<number | string | null>(null)
@@ -119,6 +121,7 @@ async function startMove(to: JobStatus) {
   techId.value = j.assignedTo?.userId ?? ''
   company.value = j.assignedTo?.company ?? ''
   vendorName.value = j.assignedTo && !j.assignedTo.userId ? j.assignedTo.name : ''
+  supplierId.value = j.supplierId ?? null
   workDone.value = j.workDone
   partsUsed.value = j.partsUsed
   cost.value = j.cost
@@ -164,6 +167,7 @@ async function confirmMove() {
                     name: tech?.name ?? '',
                     company: company.value || null,
                   },
+              supplierId: external.value ? supplierId.value : null,
             }
           : {}),
         ...(showWork.value
@@ -310,7 +314,15 @@ async function confirmMove() {
                 label="Technician"
                 no-data-text="No active technician users. Add one under Users."
               />
-              <v-text-field v-else v-model="vendorName" label="Contact person (optional)" />
+              <template v-else>
+                <SupplierPicker
+                  v-model="supplierId"
+                  kind="servicing"
+                  label="Service supplier (optional)"
+                  @picked="(p) => p && (company = p.name)"
+                />
+                <v-text-field v-model="vendorName" label="Contact person (optional)" />
+              </template>
               <v-text-field
                 v-model="company"
                 :label="external ? 'Company' : 'Company (optional)'"

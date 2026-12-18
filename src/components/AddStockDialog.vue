@@ -4,8 +4,15 @@ import { useAuth } from '@/stores/auth'
 import { useCatalog } from '@/stores/catalog'
 import { useLocations } from '@/stores/locations'
 import { addStock, isValidQuantity } from '@/services/stock'
+import SupplierPicker from '@/components/SupplierPicker.vue'
+import { linkToBill } from '@/services/bills'
 
-const props = defineProps<{ locationId?: string; categoryId?: string }>()
+/** fromBill: adding stock straight from a pending bill (pre-filled, then linked to it). */
+const props = defineProps<{
+  locationId?: string
+  categoryId?: string
+  fromBill?: { id: string; supplierId: string; supplierName: string; billDate: string }
+}>()
 const open = defineModel<boolean>({ required: true })
 const auth = useAuth()
 const catalog = useCatalog()
@@ -17,7 +24,8 @@ const catSel = ref('')
 const quantity = ref<number | null>(null)
 const purchaseDate = ref<string | null>(null)
 const cost = ref<number | null>(null)
-const supplier = ref('')
+const supplierId = ref<string | null>(null)
+const supplierName = ref<string | null>(null)
 const note = ref('')
 const formRef = ref<{ validate: () => Promise<{ valid: boolean }> } | null>(null)
 const error = ref('')
@@ -52,7 +60,9 @@ watch(open, (o) => {
   quantity.value = null
   purchaseDate.value = null
   cost.value = null
-  supplier.value = ''
+  supplierId.value = props.fromBill?.supplierId ?? null
+  supplierName.value = props.fromBill?.supplierName ?? null
+  if (props.fromBill) purchaseDate.value = props.fromBill.billDate
   note.value = ''
 })
 watch(typeId, () => {
@@ -78,12 +88,32 @@ async function save() {
         purchase: {
           date: purchaseDate.value || null,
           cost: c === null || c === '' ? null : Number(c),
-          supplier: supplier.value.trim() || null,
+          supplier: supplierId.value ? supplierName.value : null,
+          supplierId: supplierId.value,
         },
         note: note.value,
       },
       auth.actor(),
     )
+    if (props.fromBill) {
+      const t = catalog.type(typeId.value)
+      const c = catalog.categories.find((x) => x.id === catSel.value)
+      await linkToBill(
+        props.fromBill.id,
+        {
+          stockLines: [
+            {
+              categoryId: catSel.value,
+              locationId: loc.id,
+              quantity: quantity.value!,
+              label: `${t?.name ?? ''} ${c?.name ?? ''}`.trim(),
+              locationName: loc.name,
+            },
+          ],
+        },
+        auth.actor(),
+      )
+    }
     open.value = false
   } catch (e) {
     error.value =
@@ -145,10 +175,11 @@ async function save() {
               />
             </v-col>
           </v-row>
-          <v-text-field
-            v-model="supplier"
-            label="Supplier"
-            hint="Supplier directory comes in Phase 3"
+          <SupplierPicker
+            v-model="supplierId"
+            kind="equipment"
+            :disabled="!!fromBill"
+            @picked="(s) => (supplierName = s?.name ?? null)"
           />
           <v-text-field v-model="note" label="Note" placeholder="e.g. Opening stock" />
           <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>

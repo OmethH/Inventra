@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { useCatalog } from '@/stores/catalog'
 import { useLocations } from '@/stores/locations'
+import { useSuppliers } from '@/stores/suppliers'
 import { downloadXlsx, readSpreadsheet } from '@/lib/sheets'
 import {
   runImport,
@@ -16,11 +17,13 @@ import { fmtLKR } from '@/shared/format'
 const auth = useAuth()
 const catalog = useCatalog()
 const locations = useLocations()
+const suppliers = useSuppliers()
 
 const ctx = computed<ImportContext>(() => ({
   types: catalog.types,
   locations: locations.list,
   categories: catalog.categories,
+  suppliers: suppliers.list,
 }))
 const fileName = ref('')
 const rows = ref<ImportRow[]>([])

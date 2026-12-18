@@ -147,7 +147,7 @@ async function save() {
           class="mb-4"
           :disabled="!!assetId"
         >
-          <v-btn value="asset" prepend-icon="mdi-treadmill">Equipment</v-btn>
+          <v-btn value="asset" prepend-icon="mdi-weight-lifter">Equipment</v-btn>
           <v-btn value="stock" prepend-icon="mdi-dumbbell">Stock item</v-btn>
         </v-btn-toggle>
         <v-autocomplete

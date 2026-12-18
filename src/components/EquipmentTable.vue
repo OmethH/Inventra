@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDisposals } from '@/composables/useApprovals'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { ASSET_STATUS_LABELS as STATUS_TEXT } from '@/shared/types'
 import { computed, ref, toRef } from 'vue'
@@ -39,6 +40,8 @@ const filtered = computed(() =>
     .sort((a, b) => a.assetTag.localeCompare(b.assetTag)),
 )
 defineExpose({ filtered })
+const { rows: pending } = useDisposals(computed(() => ({ pendingOnly: true })))
+const pendingIds = computed(() => new Set(pending.value.map((d) => d.assetId)))
 const exportRows = () => [
   [
     'Tag',
@@ -69,7 +72,7 @@ const exportRows = () => [
     a.purchaseDate,
     a.purchaseCost,
     a.warrantyEndDate,
-    a.supplierId,
+    a.supplierName ?? a.supplierId,
     a.notes,
   ]),
 ]
@@ -168,6 +171,9 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         <v-chip :color="statusColor[item.status]" size="small">{{
           ASSET_STATUS_LABELS[item.status]
         }}</v-chip>
+        <v-chip v-if="pendingIds.has(item.id)" size="x-small" color="warning" class="ml-1">
+          Disposal pending
+        </v-chip>
       </template>
       <template #no-data>No equipment matches.</template>
     </v-data-table>

@@ -28,16 +28,33 @@ The seed also adds two repair jobs: an urgent, out-of-service treadmill at Branc
 
 ### Try the repair flow
 
-1. `manager@pw.test`: **Repair jobs → Report a problem**, pick a Branch 1 machine, tick *Out of service*, add a photo. The machine shows *Under repair*.
+1. `manager@pw.test`: **Repair jobs → Report a problem**, pick a Branch 1 machine, tick _Out of service_, add a photo. The machine shows _Under repair_.
 2. `admin@pw.test`: open the job (also in the bell), **Assign** to the technician.
 3. `tech@pw.test`: **My jobs** → open it → **Start work** → **Mark completed** with work done, parts and cost.
-4. `manager@pw.test`: **Confirm and close**. The machine is back *In use* and its history shows `… Repaired by … Ref JOB-…`.
+4. `manager@pw.test`: **Confirm and close**. The machine is back _In use_ and its history shows `… Repaired by … Ref JOB-…`.
+
+The seed also adds three suppliers (ABC Fitness Supplies, Fitness Tech Services, Lanka Glass & Mirrors).
+
+### Try the bill flow
+
+1. `admin@pw.test`: **Bills → Upload bill**, pick a supplier, fill the bill number, date and amount, attach a PDF or photo, optionally link equipment or stock lines, **Save**. The bill page opens as _Pending approval_.
+2. Still as admin, on the bill page: **+ Equipment** or **+ Stock** creates items already linked to the bill.
+3. `approver@pw.test`: **Approvals** (badge shows what is waiting), open the bill, **Approve** (or **Reject** with a reason; the uploader can then fix and resubmit). The approval is stamped _R. Perera (Finance Manager)_ from the approver's profile, and the linked items' history gains `Purchased from … Bill BILL-… approved by R. Perera (Finance Manager)`.
+
+### Try the disposal flow
+
+1. `admin@pw.test`: open a machine → **Dispose**, choose _Scrapped_ or _Sold_ (buyer and amount), give a reason → **Request disposal**. Nothing moves yet; the machine shows _Disposal pending_. Stock disposals work the same from a category or the Transfers dialog with _Scrap_ as destination.
+2. `approver@pw.test`: **Approvals → Disposals → Approve**. The machine moves to Scrap in one transfer (`TRF-…`) with status _Scrapped_ or _Sold_. Rejecting changes nothing.
+
+### Migrating Phase 1 supplier text
+
+Phase 1 kept a free-text supplier on equipment. `npx tsx scripts/migrate-suppliers.ts` prints what it would change; add `--apply` to create the supplier records and link the equipment. It uses `.secrets/service-account.json` (or `GOOGLE_APPLICATION_CREDENTIALS`), so it can be run once against production.
 
 ## Checks
 
 `npm run typecheck`, `npm run lint`, `npm test`. CI runs all three on every pull request.
 
-`npm run test:e2e` runs the real service code (transfers, import, the full repair-job flow with each role) against the dev project as the demo admin, using throw-away fixtures it cleans up.
+`npm run test:e2e` runs the real service code (transfers, import, the full repair-job flow with each role, bills and disposals with approval) against the dev project as the demo admin, using throw-away fixtures it cleans up.
 
 `npm run check:rules` checks the deployed Firestore rules against the dev project as each demo user (run after `npm run deploy:rules`).
 

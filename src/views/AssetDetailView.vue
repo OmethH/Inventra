@@ -10,6 +10,7 @@ import AssetPhotos from '@/components/AssetPhotos.vue'
 import TransferDialog from '@/components/TransferDialog.vue'
 import ReportProblemDialog from '@/components/ReportProblemDialog.vue'
 import { useJobs } from '@/composables/useJobs'
+import { useDisposals } from '@/composables/useApprovals'
 import { downtimeDays, repairerLabel } from '@/services/jobs'
 import { JOB_STATUS_LABELS, OPEN_JOB_STATUSES } from '@/shared/types'
 import { fmtDate, fmtLKR, historySheet, historyText } from '@/shared/format'
@@ -23,6 +24,10 @@ const state = ref<'loading' | 'ok' | 'missing'>('loading')
 const dialog = ref(false)
 const transferDialog = ref(false)
 const reportDialog = ref(false)
+const disposeDialog = ref(false)
+const { rows: pendingDisposals } = useDisposals(
+  computed(() => ({ assetId: props.id, pendingOnly: true })),
+)
 const { rows: jobs } = useJobs(computed(() => ({ assetId: props.id })))
 const openJobs = computed(() => jobs.value.filter((j) => OPEN_JOB_STATUSES.includes(j.status)))
 const downtime = computed(() => downtimeDays(jobs.value))
@@ -76,7 +81,7 @@ const details = computed(() => {
     ['Purchase date', date(a.purchaseDate)],
     ['Purchase cost', a.purchaseCost == null ? '—' : fmtLKR(a.purchaseCost)],
     ['Warranty ends', date(a.warrantyEndDate)],
-    ['Supplier', a.supplierId || '—'],
+    ['Supplier', a.supplierName || a.supplierId || '—'],
   ]
 })
 </script>
@@ -96,6 +101,24 @@ const details = computed(() => {
         <div class="mr-auto">
           <h1 class="text-h5">{{ asset.assetTag }} · {{ asset.name }}</h1>
           <v-chip size="small" class="mt-1">{{ ASSET_STATUS_LABELS[asset.status] }}</v-chip>
+          <v-chip
+            v-if="pendingDisposals.length"
+            size="small"
+            color="warning"
+            class="mt-1 ml-1"
+            :to="auth.hasRole('admin', 'approver') ? '/approvals' : undefined"
+          >
+            Disposal pending ({{ pendingDisposals[0].outcome === 'sold' ? 'sell' : 'scrap' }})
+          </v-chip>
+          <div v-if="asset.supplierName" class="text-body-2 text-medium-emphasis mt-1">
+            Supplier:
+            <router-link
+              v-if="asset.supplierId && auth.hasRole('admin', 'approver')"
+              :to="`/suppliers/${asset.supplierId}`"
+              >{{ asset.supplierName }}</router-link
+            >
+            <template v-else>{{ asset.supplierName }}</template>
+          </div>
         </div>
         <div class="d-flex ga-2 flex-wrap">
           <v-btn
@@ -113,6 +136,15 @@ const details = computed(() => {
             @click="transferDialog = true"
           >
             Transfer
+          </v-btn>
+          <v-btn
+            v-if="
+              asset.status !== 'scrapped' && asset.status !== 'sold' && !pendingDisposals.length
+            "
+            prepend-icon="mdi-delete-variant"
+            @click="disposeDialog = true"
+          >
+            Dispose
           </v-btn>
           <v-btn prepend-icon="mdi-pencil" @click="dialog = true">Edit</v-btn>
         </div>
@@ -174,6 +206,13 @@ const details = computed(() => {
     </template>
 
     <AssetDialog v-model="dialog" :asset="asset" />
+    <TransferDialog
+      v-if="asset"
+      v-model="disposeDialog"
+      :from-id="asset.locationId"
+      :asset-id="asset.id"
+      to-id="scrap"
+    />
     <ReportProblemDialog
       v-if="asset"
       v-model="reportDialog"
