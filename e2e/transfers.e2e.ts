@@ -46,28 +46,24 @@ beforeAll(async () => {
       active: true,
       ...audit(),
     })
-  await db
-    .doc('itemTypes/zzet')
-    .set({
-      name: 'E2E Plate',
-      code: 'ZZET',
-      trackingMode: 'quantity',
-      description: '',
-      active: true,
-      inUse: true,
-      ...audit(),
-    })
-  await db
-    .doc('itemTypes/zzei')
-    .set({
-      name: 'E2E Bike',
-      code: 'ZZEI',
-      trackingMode: 'individual',
-      description: '',
-      active: true,
-      inUse: true,
-      ...audit(),
-    })
+  await db.doc('itemTypes/zzet').set({
+    name: 'E2E Plate',
+    code: 'ZZET',
+    trackingMode: 'quantity',
+    description: '',
+    active: true,
+    inUse: true,
+    ...audit(),
+  })
+  await db.doc('itemTypes/zzei').set({
+    name: 'E2E Bike',
+    code: 'ZZEI',
+    trackingMode: 'individual',
+    description: '',
+    active: true,
+    inUse: true,
+    ...audit(),
+  })
   for (const [i, c] of CATS.entries()) {
     await db
       .doc(`categories/${c}`)

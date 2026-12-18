@@ -38,6 +38,7 @@ const nav: { title: string; icon: string; to: string; roles?: Role[] }[] = [
     to: '/locations',
     roles: ['admin', 'approver', 'location_manager'],
   },
+  { title: 'Import', icon: 'mdi-file-upload', to: '/import', roles: ['admin'] },
   { title: 'Item types', icon: 'mdi-shape', to: '/settings/item-types', roles: ['admin'] },
   { title: 'Users', icon: 'mdi-account-multiple', to: '/users', roles: ['super_admin'] },
 ]

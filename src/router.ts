@@ -58,6 +58,11 @@ export const router = createRouter({
       meta: { roles: ['admin', 'approver', 'location_manager'] },
     },
     {
+      path: '/import',
+      component: () => import('@/views/ImportView.vue'),
+      meta: { roles: ['admin'] },
+    },
+    {
       path: '/settings/item-types',
       component: () => import('@/views/ItemTypesView.vue'),
       meta: { roles: ['admin'] },
