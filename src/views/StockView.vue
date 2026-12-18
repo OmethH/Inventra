@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -35,6 +36,15 @@ const columns = computed(() => {
 })
 /** For Step 9 exports. */
 defineExpose({ matrix, columns })
+const exportRows = () => [
+  ['Type', 'Category', ...columns.value.map((l) => l.name), 'Total'],
+  ...matrix.value.map((r) => [
+    r.typeName,
+    r.categoryName,
+    ...columns.value.map((l) => r.qty[l.id] ?? 0),
+    r.total,
+  ]),
+]
 </script>
 
 <template>
@@ -51,6 +61,7 @@ defineExpose({ matrix, columns })
         hide-details
         style="min-width: 180px; max-width: 320px"
       />
+      <ExportMenu name="stock" :rows="exportRows" />
       <v-btn
         v-if="auth.hasRole('admin')"
         color="primary"

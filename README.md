@@ -1,6 +1,6 @@
 # Inventra — Power World equipment inventory
 
-Vue 3 + TypeScript + Vuetify, talking directly to Firebase (Auth, Firestore, Storage). There is no backend server: Firestore security rules are the trusted layer. Project rules: [CLAUDE.md](CLAUDE.md). Design log: [docs/DECISIONS.md](docs/DECISIONS.md).
+Vue 3 + TypeScript + Vuetify, talking directly to Firebase (Auth and Firestore; runs on the free Spark plan, photos are stored compressed in Firestore). There is no backend server: Firestore security rules are the trusted layer. Project rules: [CLAUDE.md](CLAUDE.md). Design log: [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## One-time Firebase setup (dev project)
 
@@ -27,6 +27,8 @@ Demo logins (password `Passw0rd!`): `super@pw.test`, `admin@pw.test`, `approver@
 ## Checks
 
 `npm run typecheck`, `npm run lint`, `npm test`. CI runs all three on every pull request.
+
+`npm run test:e2e` runs the real service code (transfers, import) against the dev project as the demo admin, using throw-away fixtures it cleans up.
 
 `npm run check:rules` checks the deployed Firestore rules against the dev project as each demo user (run after `npm run deploy:rules`).
 

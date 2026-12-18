@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { useLocations } from '@/stores/locations'
@@ -6,7 +7,7 @@ import { useCatalog } from '@/stores/catalog'
 import { useTransfers, type TransferRow } from '@/composables/useTransfers'
 import TransferDialog from '@/components/TransferDialog.vue'
 import TransferDetailDialog from '@/components/TransferDetailDialog.vue'
-import { fmtDate, linesSummary } from '@/shared/format'
+import { fmtDate, fmtDateTime, lineLabel, linesSummary } from '@/shared/format'
 
 const auth = useAuth()
 const locations = useLocations()
@@ -30,10 +31,43 @@ const filtered = computed(() =>
       (!dateTo.value || day(t) <= dateTo.value) &&
       (!locationFilter.value || t.locationIds.includes(locationFilter.value)) &&
       (!typeFilter.value || t.itemTypeIds.includes(typeFilter.value)) &&
-      (!userFilter.value || t.createdBy.id === userFilter.value),
+      (!userFilter.value || t.createdBy.id === userFilter.value) &&
+      (!search.value ||
+        [
+          t.transferNo,
+          t.fromLocationName,
+          t.toLocationName,
+          t.createdBy.name,
+          t.reason,
+          linesSummary(t.lines),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(search.value.toLowerCase())),
   ),
 )
 defineExpose({ filtered })
+const exportRows = () => [
+  ['No', 'Date', 'From', 'To', 'Item', 'Qty', 'Reason', 'By', 'Status', 'Disposal'],
+  ...filtered.value.flatMap((t) =>
+    t.lines.map((l) => [
+      t.transferNo,
+      fmtDateTime(t.date.toDate()),
+      t.fromLocationName,
+      t.toLocationName,
+      lineLabel(l),
+      l.kind === 'stock' ? l.quantity : 1,
+      t.reason,
+      t.createdBy.name,
+      t.reversedBy
+        ? `Reversed by ${t.reversedBy.transferNo}`
+        : t.reversalOf
+          ? `Reverses ${t.reversalOf.transferNo}`
+          : 'Completed',
+      t.disposal ? t.disposal.outcome : '',
+    ]),
+  ),
+]
 const users = computed(() => {
   const seen = new Map(rows.value.map((t) => [t.createdBy.id, t.createdBy.name]))
   return [...seen].map(([value, title]) => ({ title, value }))
@@ -61,8 +95,9 @@ function show(id: string) {
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center mb-4">
+    <div class="d-flex align-center ga-2 mb-4">
       <h1 class="text-h5 mr-auto">Transfers</h1>
+      <ExportMenu name="transfers" :rows="exportRows" />
       <v-btn
         v-if="auth.hasRole('admin')"
         color="primary"
@@ -128,7 +163,6 @@ function show(id: string) {
     <v-data-table
       :headers="headers"
       :items="filtered"
-      :search="search"
       :loading="loading"
       item-value="id"
       hover

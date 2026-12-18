@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStock, type StockRow } from '@/composables/useAssets'
@@ -22,11 +23,20 @@ const filtered = computed(() =>
       typeName: catalog.type(s.itemTypeId)?.name ?? s.itemTypeName,
       catName: catalog.categories.find((c) => c.id === s.categoryId)?.name ?? s.categoryName,
     }))
+    .filter(
+      (s) =>
+        !search.value ||
+        `${s.typeName} ${s.catName}`.toLowerCase().includes(search.value.toLowerCase()),
+    )
     .sort(
       (a, b) => a.typeName.localeCompare(b.typeName) || order(a.categoryId) - order(b.categoryId),
     ),
 )
 defineExpose({ filtered })
+const exportRows = () => [
+  ['Location', 'Type', 'Category', 'Quantity'],
+  ...filtered.value.map((s) => [s.locationName, s.typeName, s.catName, s.quantity]),
+]
 const headers = [
   { title: 'Type', key: 'typeName' },
   { title: 'Category', key: 'catName' },
@@ -46,12 +56,12 @@ const headers = [
         style="max-width: 260px"
       />
       <v-switch v-model="showEmpty" label="Show zero quantities" density="compact" hide-details />
+      <ExportMenu name="stock" :rows="exportRows" />
       <slot name="actions" />
     </div>
     <v-data-table
       :headers="headers"
       :items="filtered"
-      :search="search"
       :loading="loading"
       item-value="id"
       hover

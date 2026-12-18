@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collection, onSnapshot, query, where, type Unsubscribe } from 'firebase/firestore'
 import { db } from '@/firebase'
@@ -6,7 +7,7 @@ import { useAuth } from '@/stores/auth'
 import { useCatalog } from '@/stores/catalog'
 import { useStock } from '@/composables/useAssets'
 import AddStockDialog from '@/components/AddStockDialog.vue'
-import { historyText } from '@/shared/format'
+import { historySheet, historyText } from '@/shared/format'
 import type { HistoryEntry } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -87,6 +88,9 @@ onScopeDispose(() => unsub?.())
         </v-col>
         <v-col cols="12" md="8">
           <v-card title="History" variant="outlined">
+            <template #append>
+              <ExportMenu name="history" :rows="() => historySheet(history)" />
+            </template>
             <v-card-text>
               <v-timeline v-if="history.length" side="end" density="compact" align="start">
                 <v-timeline-item

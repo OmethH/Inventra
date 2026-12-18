@@ -61,3 +61,9 @@ export function linesSummary(lines: TransferLine[], max = 2) {
   const shown = lines.slice(0, max).map(lineLabel).join(', ')
   return lines.length > max ? `${shown} +${lines.length - max} more` : shown
 }
+
+/** A history timeline as spreadsheet rows, header first. */
+export const historySheet = (entries: HistoryEntry[]) => [
+  ['Date', 'Event', 'By', 'Role'],
+  ...entries.map((h) => [fmtDateTime(h.at.toDate()), historyText(h), h.by.name, h.by.role]),
+]

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
+import { fmtDate, lineLabel, transferLineText } from '@/shared/format'
 import { computed, ref, toRef } from 'vue'
 import { useTransfers } from '@/composables/useTransfers'
 import TransferDetailDialog from '@/components/TransferDetailDialog.vue'
-import { transferLineText } from '@/shared/format'
 
 /** A location's "Transfers in" or "Transfers out": one line per item moved. */
 const props = defineProps<{ locationId: string; direction: 'in' | 'out' }>()
@@ -16,11 +17,25 @@ const items = computed(() =>
       t.lines.map((l, i) => ({
         key: `${t.id}-${i}`,
         t,
+        line: l,
         text: transferLineText(t, l, props.direction),
       })),
     ),
 )
 defineExpose({ items })
+const exportRows = () => [
+  ['No', 'Date', 'From', 'To', 'Item', 'Qty', 'Reason', 'By'],
+  ...items.value.map(({ t, line }) => [
+    t.transferNo,
+    fmtDate(t.date.toDate()),
+    t.fromLocationName,
+    t.toLocationName,
+    lineLabel(line),
+    line.kind === 'stock' ? line.quantity : 1,
+    t.reason,
+    t.createdBy.name,
+  ]),
+]
 const dialog = ref(false)
 const selectedId = ref<string | null>(null)
 const selected = computed(() => rows.value.find((t) => t.id === selectedId.value) ?? null)
@@ -32,6 +47,9 @@ function show(id: string) {
 
 <template>
   <div>
+    <div class="d-flex mb-2">
+      <v-spacer /><ExportMenu :name="`transfers-${direction}`" :rows="exportRows" />
+    </div>
     <v-progress-linear v-if="loading" indeterminate />
     <v-list v-else-if="items.length" density="compact">
       <v-list-item

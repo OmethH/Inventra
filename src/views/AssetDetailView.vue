@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collection, doc, onSnapshot, orderBy, query, type Unsubscribe } from 'firebase/firestore'
 import { db } from '@/firebase'
@@ -7,7 +8,7 @@ import type { AssetRow } from '@/composables/useAssets'
 import AssetDialog from '@/components/AssetDialog.vue'
 import AssetPhotos from '@/components/AssetPhotos.vue'
 import TransferDialog from '@/components/TransferDialog.vue'
-import { fmtDate, fmtLKR, historyText } from '@/shared/format'
+import { fmtDate, fmtLKR, historySheet, historyText } from '@/shared/format'
 import { ASSET_STATUS_LABELS, type Asset, type HistoryEntry } from '@/shared/types'
 
 const props = defineProps<{ id: string }>()
@@ -110,6 +111,9 @@ const details = computed(() => {
         </v-col>
         <v-col cols="12" md="7">
           <v-card title="History" variant="outlined">
+            <template #append>
+              <ExportMenu :name="`history-${asset.assetTag}`" :rows="() => historySheet(settled)" />
+            </template>
             <v-card-text>
               <v-timeline v-if="settled.length" side="end" density="compact" align="start">
                 <v-timeline-item

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtDateTime, historyText, transferLineText } from './format'
+import { fmtDateTime, historyText, transferLineText, historySheet } from './format'
 import type { Actor, Transfer } from './types'
 
 // 11 Dec 2026 10:45 in Colombo (UTC+5:30)
@@ -103,5 +103,22 @@ describe('linesSummary', () => {
     } as const
     expect(linesSummary([a, s])).toBe('1 x Treadmill PW-TM-0001, 6 x Dumbbell 10 kg')
     expect(linesSummary([a, s, a, a])).toBe('1 x Treadmill PW-TM-0001, 6 x Dumbbell 10 kg +2 more')
+  })
+})
+
+describe('historySheet', () => {
+  it('has a header and one row per entry, newest order kept', () => {
+    const at = { toDate: () => new Date('2026-12-11T05:15:00Z') }
+    const by = { id: 'u1', name: 'Kasun', role: 'admin' as const }
+    const rows = historySheet([{ type: 'added', at, by, locationName: 'Branch 1' } as never])
+    expect(rows).toEqual([
+      ['Date', 'Event', 'By', 'Role'],
+      [
+        '11 Dec 2026, 10:45',
+        '11 Dec 2026: Added to system at Branch 1 by Kasun.',
+        'Kasun',
+        'admin',
+      ],
+    ])
   })
 })

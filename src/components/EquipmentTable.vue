@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ExportMenu from '@/components/ExportMenu.vue'
+import { ASSET_STATUS_LABELS as STATUS_TEXT } from '@/shared/types'
 import { computed, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAssets, type AssetRow } from '@/composables/useAssets'
@@ -37,6 +39,40 @@ const filtered = computed(() =>
     .sort((a, b) => a.assetTag.localeCompare(b.assetTag)),
 )
 defineExpose({ filtered })
+const exportRows = () => [
+  [
+    'Tag',
+    'Type',
+    'Name',
+    'Brand',
+    'Model',
+    'Serial no',
+    'Location',
+    'Status',
+    'Condition',
+    'Purchase date',
+    'Purchase cost (LKR)',
+    'Warranty end',
+    'Supplier',
+    'Notes',
+  ],
+  ...filtered.value.map((a) => [
+    a.assetTag,
+    a.itemTypeName,
+    a.name,
+    a.brand,
+    a.model,
+    a.serialNo,
+    a.locationName,
+    STATUS_TEXT[a.status],
+    a.condition,
+    a.purchaseDate,
+    a.purchaseCost,
+    a.warrantyEndDate,
+    a.supplierId,
+    a.notes,
+  ]),
+]
 
 const headers = computed(() => [
   { title: 'Tag', key: 'assetTag' },
@@ -107,6 +143,7 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         clearable
         style="min-width: 160px; max-width: 280px"
       />
+      <ExportMenu name="equipment" :rows="exportRows" />
       <slot name="actions" />
     </div>
     <v-data-table
