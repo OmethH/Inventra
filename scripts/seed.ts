@@ -116,10 +116,133 @@ const assets: [string, string, string, string, string][] = [
 ]
 
 async function main() {
-  if ((await db.doc(`locations/${SCRAP_ID}`).get()).exists) {
-    console.log('Seed data already present; skipping.')
-    return
+  if ((await db.doc(`locations/${SCRAP_ID}`).get()).exists)
+    console.log('Base seed data already present; skipping it.')
+  else await seedBase()
+  await seedJobs()
+}
+
+/** Two demo repair jobs (Phase 2), added once: an urgent out-of-service treadmill assigned to the
+ * technician, and a cracked mirror just reported. */
+async function seedJobs() {
+  if (!(await db.collection('jobs').limit(1).get()).empty) return
+  const user = async (email: string): Promise<Actor & { uid: string }> => {
+    const d = (await db.collection('users').where('email', '==', email).get()).docs[0]
+    return { uid: d.id, id: d.id, name: d.data().name, role: d.data().roles[0] }
   }
+  const [mgr, admin, tech] = await Promise.all(
+    ['manager@pw.test', 'admin@pw.test', 'tech@pw.test'].map(user),
+  )
+  const strip = ({ uid: _uid, ...a }: Actor & { uid: string }): Actor => a
+  const year = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', year: 'numeric' }).format(
+      new Date(),
+    ),
+  )
+  const counterRef = db.doc(`counters/job-${year}`)
+  let n = ((await counterRef.get()).data()?.value as number | undefined) ?? 0
+  const no = () => `JOB-${year}-${String(++n).padStart(4, '0')}`
+  const treadmill = (await db.collection('assets').where('assetTag', '==', 'PW-TM-0001').get())
+    .docs[0]
+  const mirror = (
+    await db
+      .collection('stock')
+      .where('locationId', '==', 'b2')
+      .where('itemTypeId', '==', 'mr')
+      .get()
+  ).docs.find((d) => d.data().quantity > 0)
+  const batch = db.batch()
+  const base = {
+    workDone: '',
+    partsUsed: '',
+    cost: null,
+    completedAt: null,
+    closedBy: null,
+    closedAt: null,
+    cancelReason: '',
+    supplierId: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  if (treadmill) {
+    const ref = db.collection('jobs').doc()
+    const t = treadmill.data()
+    batch.set(ref, {
+      ...base,
+      jobNo: no(),
+      kind: 'asset',
+      assetId: treadmill.id,
+      categoryId: null,
+      quantity: null,
+      itemTypeId: t.itemTypeId,
+      itemLabel: `${t.assetTag} ${t.name}`,
+      locationId: t.locationId,
+      locationName: t.locationName,
+      problem: 'Belt slips when running above 8 km/h. Burning smell.',
+      priority: 'urgent',
+      outOfService: true,
+      status: 'assigned',
+      assignedTo: { userId: tech.uid, name: tech.name, company: 'Fitness Tech Services' },
+      assigneeId: tech.uid,
+      assignedAt: now,
+      logCount: 2,
+      createdBy: strip(mgr),
+      updatedBy: strip(admin),
+    })
+    batch.set(ref.collection('log').doc('1'), {
+      status: 'reported',
+      note: '',
+      by: strip(mgr),
+      at: now,
+    })
+    batch.set(ref.collection('log').doc('2'), {
+      status: 'assigned',
+      note: 'Please check today',
+      by: strip(admin),
+      at: now,
+    })
+    batch.update(treadmill.ref, { status: 'under_repair', lastJobId: ref.id })
+  }
+  if (mirror) {
+    const ref = db.collection('jobs').doc()
+    const m = mirror.data()
+    batch.set(ref, {
+      ...base,
+      jobNo: no(),
+      kind: 'stock',
+      assetId: null,
+      categoryId: m.categoryId,
+      quantity: 1,
+      itemTypeId: m.itemTypeId,
+      itemLabel: `${m.itemTypeName} ${m.categoryName}`,
+      locationId: m.locationId,
+      locationName: m.locationName,
+      problem: 'Cracked in the corner near the squat rack.',
+      priority: 'normal',
+      outOfService: false,
+      status: 'reported',
+      assignedTo: null,
+      assigneeId: null,
+      assignedAt: null,
+      logCount: 1,
+      createdBy: strip(mgr),
+      updatedBy: strip(mgr),
+    })
+    batch.set(ref.collection('log').doc('1'), {
+      status: 'reported',
+      note: '',
+      by: strip(mgr),
+      at: now,
+    })
+  }
+  batch.set(counterRef, { value: n })
+  await batch.commit()
+  console.log(
+    `Seeded demo repair jobs; last number JOB-${year}-${String(n).padStart(4, '0')}.`,
+  )
+}
+
+async function seedBase() {
   const batch = db.batch()
   const locName = Object.fromEntries(locations.map((l) => [l.id, l.name]))
 

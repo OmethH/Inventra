@@ -11,6 +11,8 @@ import type { Actor, HistoryEntry, Job } from '@/shared/types'
 const db = adminDb()
 const LOC = { id: 'zzj1', name: 'E2E Repairs Branch' }
 const ASSET = 'zzj-a1'
+const OTHER = { id: 'zzj2', name: 'E2E Other Branch' } // the demo manager does not manage it
+const ASSET2 = 'zzj-a2'
 const CAT = 'zzj-c1'
 const jobIds: string[] = []
 let managerUid = ''
@@ -82,6 +84,22 @@ beforeAll(async () => {
     notes: '',
     ...audit(),
   })
+  await db.doc(`locations/${OTHER.id}`).set({
+    name: OTHER.name,
+    code: 'ZZJ2',
+    type: 'branch',
+    address: '',
+    managerIds: [],
+    active: true,
+    ...audit(),
+  })
+  const a1 = (await db.doc(`assets/${ASSET}`).get()).data()!
+  await db.doc(`assets/${ASSET2}`).set({
+    ...a1,
+    assetTag: 'PW-ZZJT-0002',
+    locationId: OTHER.id,
+    locationName: OTHER.name,
+  })
   // Make the demo manager a manager of the fixture branch for this run.
   const m = (await db.collection('users').where('email', '==', 'manager@pw.test').get()).docs[0]
   managerUid = m.id
@@ -98,9 +116,15 @@ afterAll(async () => {
     await wipe(`jobs/${id}`, ['log', 'photos'])
   }
   await wipe(`assets/${ASSET}`, ['history'])
+  await wipe(`assets/${ASSET2}`, ['history'])
   await wipe(`categories/${CAT}`, ['history'])
   await wipe(`stock/${LOC.id}_${CAT}`)
-  for (const p of ['itemTypes/zzjt', 'itemTypes/zzjq', `locations/${LOC.id}`])
+  for (const p of [
+    'itemTypes/zzjt',
+    'itemTypes/zzjq',
+    `locations/${LOC.id}`,
+    `locations/${OTHER.id}`,
+  ])
     await db.doc(p).delete()
 })
 
@@ -248,5 +272,42 @@ describe('repair job flow', () => {
       'Duplicate report',
       true,
     ])
+  })
+
+  it('visibility: managers see only their branches, approvers see all', async () => {
+    admin = await signInAs('admin')
+    const r = await reportJob(
+      {
+        location: OTHER,
+        itemTypeId: 'zzjt',
+        itemLabel: 'PW-ZZJT-0002 Treadmill',
+        asset: { id: ASSET2 },
+        problem: 'Noisy',
+        priority: 'low',
+        outOfService: false,
+      },
+      admin,
+    )
+    jobIds.push(r.id)
+    manager = await signInAs('manager')
+    await denied(getDoc(doc(appDb, 'jobs', r.id)))
+    await denied(getDocs(query(collection(appDb, 'jobs'), where('locationId', '==', OTHER.id))))
+    // the bell query of a manager never returns the other branch's notification
+    const bell = await getDocs(
+      query(
+        collection(appDb, 'notifications'),
+        where(
+          'audience',
+          'array-contains-any',
+          myAudience(manager.id, ['location_manager'], [...originalLocs, LOC.id]),
+        ),
+        orderBy('createdAt', 'desc'),
+        limit(30),
+      ),
+    )
+    expect(bell.docs.some((d) => d.data().link === `/jobs/${r.id}`)).toBe(false)
+    await signInAs('approver')
+    expect((await getDoc(doc(appDb, 'jobs', r.id))).data()?.jobNo).toBe(r.jobNo)
+    await denied(moveJob(r.id, 'reported', 'cancelled', { cancelReason: 'x' }, admin))
   })
 })

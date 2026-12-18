@@ -24,11 +24,20 @@ npm run dev                 # http://localhost:5173
 
 Demo logins (password `Passw0rd!`): `super@pw.test`, `admin@pw.test`, `approver@pw.test`, `manager@pw.test` (Branch 1 and 2), `tech@pw.test`.
 
+The seed also adds two repair jobs: an urgent, out-of-service treadmill at Branch 1 assigned to the technician, and a cracked mirror at Branch 2 waiting to be assigned.
+
+### Try the repair flow
+
+1. `manager@pw.test`: **Repair jobs → Report a problem**, pick a Branch 1 machine, tick *Out of service*, add a photo. The machine shows *Under repair*.
+2. `admin@pw.test`: open the job (also in the bell), **Assign** to the technician.
+3. `tech@pw.test`: **My jobs** → open it → **Start work** → **Mark completed** with work done, parts and cost.
+4. `manager@pw.test`: **Confirm and close**. The machine is back *In use* and its history shows `… Repaired by … Ref JOB-…`.
+
 ## Checks
 
 `npm run typecheck`, `npm run lint`, `npm test`. CI runs all three on every pull request.
 
-`npm run test:e2e` runs the real service code (transfers, import) against the dev project as the demo admin, using throw-away fixtures it cleans up.
+`npm run test:e2e` runs the real service code (transfers, import, the full repair-job flow with each role) against the dev project as the demo admin, using throw-away fixtures it cleans up.
 
 `npm run check:rules` checks the deployed Firestore rules against the dev project as each demo user (run after `npm run deploy:rules`).
 
