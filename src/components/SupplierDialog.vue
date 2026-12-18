@@ -68,7 +68,7 @@ async function save() {
       <v-card-text>
         <v-text-field v-model="form.name" label="Name" autofocus />
         <v-text-field v-model="form.contactPerson" label="Contact person" />
-        <v-row dense>
+        <v-row density="compact">
           <v-col cols="12" sm="6"
             ><v-text-field v-model="form.phone" label="Phone" type="tel"
           /></v-col>

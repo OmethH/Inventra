@@ -154,7 +154,7 @@ async function save() {
     <v-card :title="asset ? `Edit ${asset.assetTag}` : 'Add equipment'">
       <v-card-text>
         <v-form ref="formRef" @submit.prevent="save">
-          <v-row dense>
+          <v-row density="compact">
             <template v-if="!asset">
               <v-col cols="12" sm="6">
                 <v-select

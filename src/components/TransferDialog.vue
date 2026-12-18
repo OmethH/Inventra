@@ -176,7 +176,7 @@ async function save() {
   <v-dialog v-model="open" max-width="720" :fullscreen="$vuetify.display.xs" scrollable>
     <v-card :title="toScrap ? 'Dispose (needs approval)' : 'New transfer'">
       <v-card-text>
-        <v-row dense>
+        <v-row density="compact">
           <v-col cols="12" sm="6"
             ><v-select v-model="fromSel" :items="fromItems" label="From"
           /></v-col>

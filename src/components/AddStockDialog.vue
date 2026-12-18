@@ -132,7 +132,7 @@ async function save() {
       <v-card-text>
         <v-form ref="formRef" @submit.prevent="save">
           <v-select v-model="locSel" :items="locationItems" label="Location" :rules="[required]" />
-          <v-row dense>
+          <v-row density="compact">
             <v-col cols="12" sm="6">
               <v-select v-model="typeId" :items="typeItems" label="Type" :rules="[required]" />
             </v-col>
@@ -160,7 +160,7 @@ async function save() {
             :rules="[qtyRule]"
           />
           <div class="text-subtitle-2 text-medium-emphasis mb-2">Purchase (optional)</div>
-          <v-row dense>
+          <v-row density="compact">
             <v-col cols="12" sm="6"
               ><v-text-field v-model="purchaseDate" label="Purchase date" type="date"
             /></v-col>

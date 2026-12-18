@@ -191,7 +191,7 @@ async function save() {
           v-model="supplierId"
           :disabled="!!supplierId && (!!bill || !!props.presetSupplierId)"
         />
-        <v-row dense>
+        <v-row density="compact">
           <v-col cols="12" sm="4"
             ><v-text-field v-model="supplierBillNo" label="Supplier's bill no"
           /></v-col>
@@ -240,7 +240,7 @@ async function save() {
             </tr>
           </tbody>
         </v-table>
-        <v-row dense class="mt-1">
+        <v-row density="compact" class="mt-1">
           <v-col cols="12" sm="3"
             ><v-select v-model="lineLoc" :items="locationItems" label="Location" density="compact"
           /></v-col>
