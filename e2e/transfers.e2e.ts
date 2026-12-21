@@ -160,6 +160,14 @@ describe('transfers (live rules, real service code)', () => {
     expect(ch.locationIds).toEqual([L1.id, L2.id])
   })
 
+  it('moves stock into a row that has been through a stock check', async () => {
+    await db.doc(`stock/${L2.id}_${CATS[0]}`).update({ lastCheckId: 'zze-check' })
+    await move({ stock: [{ categoryId: CATS[0], quantity: 1 }] })
+    expect(await stockQty(L2.id, CATS[0])).toBe(5)
+    expect((await db.doc(`stock/${L2.id}_${CATS[0]}`).get()).data()!.lastCheckId).toBe('zze-check')
+    await move({ from: L2, to: L1, stock: [{ categoryId: CATS[0], quantity: 1 }] })
+  })
+
   it('rejects insufficient stock and changes nothing', async () => {
     const before = (
       await db.collection('transfers').where('locationIds', 'array-contains', L1.id).get()

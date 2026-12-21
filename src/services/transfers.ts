@@ -238,18 +238,22 @@ export async function createTransfer(
         updatedAt: now,
       })
       if (twoStep) return // the destination's stock goes up on receipt
-      tx.set(dst[i].ref, {
-        locationId: to.id,
-        locationName: to.name,
-        itemTypeId: s.itemTypeId,
-        itemTypeName: s.itemTypeName,
-        categoryId: l.categoryId,
-        categoryName: s.categoryName,
-        quantity: ((dst[i].data() as Stock | undefined)?.quantity ?? 0) + l.quantity,
-        lastTransferId: tRef.id,
-        updatedBy: by,
-        updatedAt: now,
-      })
+      tx.set(
+        dst[i].ref,
+        {
+          locationId: to.id,
+          locationName: to.name,
+          itemTypeId: s.itemTypeId,
+          itemTypeName: s.itemTypeName,
+          categoryId: l.categoryId,
+          categoryName: s.categoryName,
+          quantity: ((dst[i].data() as Stock | undefined)?.quantity ?? 0) + l.quantity,
+          lastTransferId: tRef.id,
+          updatedBy: by,
+          updatedAt: now,
+        },
+        { merge: true },
+      ) // keep lastCheckId: the rules refuse dropping it
     })
     if (original) tx.update(original.ref, { reversedBy: { id: tRef.id, transferNo } })
     hooks?.write(tx, { id: tRef.id, transferNo })
