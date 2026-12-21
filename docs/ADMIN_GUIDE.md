@@ -118,6 +118,19 @@ SMTP_HOST=mail.powerworldgyms.com SMTP_USER=inventra@powerworldgyms.com SMTP_PAS
 
 GitHub pauses scheduled workflows after 60 days with no commits to the repo. If emails stop, open **Actions → Mailer** and re-enable it.
 
+## Moving data from the old inventory system
+
+Done once, after production is set up and before people start using it. The scripts only read the old system.
+
+1. `npx tsx scripts/migrate/export-old.ts <old-project-id>`: copies the old database into `migration/old.json`. Run it on the day, so recent changes come across.
+2. `npx tsx scripts/migrate/map.ts --force`: rebuilds `migration/mapping.xlsx`. Skip this if your reviewed mapping is still right; add rows for any new item names instead.
+3. Check the spreadsheet: location names and codes, and for each old item name its type, category (counted items) or name and brand (machines).
+4. With the production service-account key: `GOOGLE_APPLICATION_CREDENTIALS=<key.json> npx tsx scripts/migrate/import.ts --production`. It takes about 5 minutes, with photos.
+5. Read `migration/report.txt`: units per location in the old system against Inventra, and anything skipped.
+6. Run a stock check at each branch in the first weeks: the old counts were never verified.
+
+The `migration/` folder holds company data. It is never committed; keep it until you are happy with the result, then delete it.
+
 ## Deploying
 
 Pushing to `main` runs the **Deploy** workflow in GitHub Actions:

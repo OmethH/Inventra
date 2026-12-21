@@ -6,3 +6,4 @@ dist/
 .firebase/
 firebase-debug.*
 .secrets/
+migration/
