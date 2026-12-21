@@ -67,6 +67,7 @@ Staging and production deploy from GitHub Actions on every push to `main` (`.git
 ## Monitoring
 
 - **Errors:** uncaught errors in the app are saved to the `errors` collection. Super admins see them under **Settings → App errors**.
+- **Email:** `scripts/mailer.ts` emails new notifications through the cPanel mailbox, run every 5 minutes by `.github/workflows/mailer.yml` (see the admin guide, "Email").
 - **Usage:** Google Analytics page views are on when `VITE_FIREBASE_MEASUREMENT_ID` is set.
 
 ## Guides

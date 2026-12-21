@@ -90,6 +90,34 @@ History is never edited or deleted.
 
 **Settings → App errors** (super admin) lists unexpected errors users hit, with who, where and when. Open one to copy the details for the developer, and clear them once dealt with.
 
+## Email
+
+Every notification under the bell is also emailed to the same people from **inventra@powerworldgyms.com**, and to any extra addresses set per event under **Settings → Notifications**. The person who did the action isn't emailed. Emails arrive within about 5 minutes, or later when GitHub is busy.
+
+To switch it on (after production is set up, see Deploying below):
+
+1. In cPanel, under **Email Accounts**, check that `inventra@powerworldgyms.com` exists. Give it a long, random password.
+2. In GitHub, go to **Settings → Environments → production** and add:
+   - **Variables:**
+     - `SMTP_HOST` = `mail.powerworldgyms.com`
+     - `SMTP_USER` = `inventra@powerworldgyms.com`
+     - `APP_URL` = the app's address, e.g. `https://inventra.web.app`
+   - **Secret:** `SMTP_PASS` = the mailbox password.
+3. Add a repository variable `MAIL_ENABLED` = `true`.
+
+   The first run only marks the starting point, so old notifications are never emailed.
+
+To check the mailbox settings from a computer with the repo, run:
+
+```
+SMTP_HOST=mail.powerworldgyms.com SMTP_USER=inventra@powerworldgyms.com SMTP_PASS='…' npx tsx scripts/mailer.ts --test you@powerworldgyms.com
+```
+
+- `--dry-run` lists what would be sent next without sending anything.
+- If you change the mailbox password in cPanel, update `SMTP_PASS` in GitHub too.
+
+GitHub pauses scheduled workflows after 60 days with no commits to the repo. If emails stop, open **Actions → Mailer** and re-enable it.
+
 ## Deploying
 
 Pushing to `main` runs the **Deploy** workflow in GitHub Actions:

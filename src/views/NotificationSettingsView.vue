@@ -56,8 +56,9 @@ async function save() {
   <v-container fluid style="max-width: 900px">
     <h1 class="text-h5 mb-2">Notifications</h1>
     <p class="text-medium-emphasis mb-4">
-      Who gets an in-app notification (the bell) for each event. Extra email addresses are stored
-      for when an email channel is switched on; until then nothing is emailed.
+      Who is notified of each event. They see it under the bell and, once email is set up, also get
+      it by email from inventra@powerworldgyms.com (the person who did it is not emailed). Extra
+      addresses receive the email too, for example a shared finance inbox.
     </p>
     <v-progress-linear v-if="!settings" indeterminate />
     <template v-else>

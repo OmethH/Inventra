@@ -1,0 +1,33 @@
+# Emails new notifications every 5 minutes through the Inventra cPanel mailbox (scripts/mailer.ts).
+# Idle until the repository variable MAIL_ENABLED is "true". Setup: docs/ADMIN_GUIDE.md, "Email".
+# GitHub runs scheduled jobs late at busy times, and pauses them after 60 days without a commit.
+name: Mailer
+on:
+  schedule: [{ cron: '*/5 * * * *' }]
+  workflow_dispatch:
+
+concurrency: mailer
+
+jobs:
+  send:
+    if: vars.MAIL_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Send
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ vars.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          echo "$SA" > "$RUNNER_TEMP/sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" npx tsx scripts/mailer.ts
+          rm "$RUNNER_TEMP/sa.json"

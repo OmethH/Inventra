@@ -9,10 +9,9 @@ import {
 } from '@/shared/types'
 
 /**
- * NotificationService. Today one channel: in-app notifications, written in the same transaction as
- * the action that raised them (so there is nothing to retry and nothing is sent twice).
- * ponytail: email/SMS/WhatsApp need a server (Cloud Functions on the Blaze plan, or the "Trigger
- * Email" extension). Add a channel that reads new notifications docs then; the call sites stay as is.
+ * NotificationService. Each event writes one notifications doc in the same transaction as the action
+ * that raised it (the in-app bell reads these). Email is a separate sender, scripts/mailer.ts, that
+ * picks up new docs every few minutes and mails them through the cPanel mailbox.
  */
 export const DEFAULT_SETTINGS: NotificationSettings = {
   events: {
