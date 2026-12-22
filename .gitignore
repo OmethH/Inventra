@@ -7,3 +7,6 @@ dist/
 firebase-debug.*
 .secrets/
 migration/
+
+# AI tester runs: screenshots of staging data (repo is public)
+web-agent-testers/
