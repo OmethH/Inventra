@@ -52,8 +52,8 @@ const pages = computed(() => {
 
 <template>
   <v-container fluid class="no-print">
-    <div class="d-flex flex-wrap align-center ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">QR labels</h1>
+    <div class="page-head">
+      <h1 class="text-h5">QR labels</h1>
       <v-select
         v-model="size"
         :items="Object.entries(SIZES).map(([value, v]) => ({ value, title: v.title }))"

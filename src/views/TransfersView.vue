@@ -94,6 +94,13 @@ const selected = computed(() => rows.value.find((t) => t.id === selectedId.value
 // /transfers?open=<id> (links from notifications) opens that transfer.
 const route = useRoute()
 watch(
+  () => route.query.new,
+  (n) => {
+    if (n === '1' && auth.hasRole('admin')) newDialog.value = true
+  },
+  { immediate: true },
+)
+watch(
   () => [route.query.open, rows.value.length] as const,
   ([id]) => {
     if (typeof id === 'string' && rows.value.some((t) => t.id === id) && selectedId.value !== id)
@@ -109,8 +116,8 @@ function show(id: string) {
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Transfers</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Transfers</h1>
       <ExportMenu name="transfers" :rows="exportRows" />
       <v-btn
         v-if="auth.hasRole('admin')"

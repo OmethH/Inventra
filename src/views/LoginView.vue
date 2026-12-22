@@ -41,10 +41,15 @@ async function reset() {
 </script>
 
 <template>
-  <v-container class="fill-height justify-center">
-    <v-card width="380" max-width="100%" class="pa-4">
-      <v-card-title class="text-h5">Inventra</v-card-title>
-      <v-card-subtitle>Power World equipment inventory</v-card-subtitle>
+  <v-container class="d-flex align-center justify-center" style="min-height: 100dvh">
+    <v-card width="400" max-width="100%" class="pa-6 pa-sm-8">
+      <div class="d-flex align-center ga-3 mb-2">
+        <div class="login-mark"><v-icon icon="mdi-dumbbell" size="26" /></div>
+        <div>
+          <div class="text-h5 font-weight-bold" style="line-height: 1.1">Inventra</div>
+          <div class="text-body-2 text-medium-emphasis">Power World equipment inventory</div>
+        </div>
+      </div>
       <v-form class="mt-4" @submit.prevent="submit">
         <v-text-field v-model="email" label="Email" type="email" autocomplete="username" required />
         <v-text-field
@@ -62,3 +67,15 @@ async function reset() {
     </v-card>
   </v-container>
 </template>
+
+<style scoped>
+.login-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+}
+</style>

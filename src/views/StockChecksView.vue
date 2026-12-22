@@ -44,8 +44,8 @@ async function start() {
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center mb-4">
-      <h1 class="text-h5 mr-auto">Stock checks</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Stock checks</h1>
       <v-btn
         v-if="auth.hasRole('admin')"
         color="primary"

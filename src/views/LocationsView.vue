@@ -26,8 +26,8 @@ const open = (l: LocationRow) => router.push(`/locations/${l.id}`)
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center flex-wrap ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Locations</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Locations</h1>
       <v-text-field
         v-model="search"
         prepend-inner-icon="mdi-magnify"

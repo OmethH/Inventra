@@ -111,8 +111,8 @@ async function save() {
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center flex-wrap ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Users</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Users</h1>
       <v-text-field
         v-model="search"
         prepend-inner-icon="mdi-magnify"

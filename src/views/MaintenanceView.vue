@@ -95,8 +95,8 @@ const exportRows = () => [
 
 <template>
   <v-container fluid>
-    <div class="d-flex flex-wrap align-center ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Preventive maintenance</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Preventive maintenance</h1>
       <v-btn prepend-icon="mdi-calendar-check" :loading="busy" @click="runNow"
         >Create due jobs now</v-btn
       >

@@ -42,10 +42,10 @@ async function save() {
     busy.value = false
   }
 }
+defineExpose({ show })
 </script>
 
 <template>
-  <v-btn icon="mdi-key-variant" title="Change password" @click="show" />
   <v-dialog v-model="open" max-width="420">
     <v-card title="Change password">
       <v-card-text v-if="done">Your password has been changed.</v-card-text>

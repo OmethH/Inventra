@@ -2,8 +2,8 @@
 import { useDisposals } from '@/composables/useApprovals'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { ASSET_STATUS_LABELS as STATUS_TEXT } from '@/shared/types'
-import { computed, ref, toRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, toRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAssets, type AssetRow } from '@/composables/useAssets'
 import { useCatalog } from '@/stores/catalog'
 import { useLocations } from '@/stores/locations'
@@ -26,7 +26,13 @@ const printLabels = () =>
     },
   })
 
-const search = ref('')
+// ?q= comes from the top-bar search.
+const route = useRoute()
+const search = ref(String(route.query.q ?? ''))
+watch(
+  () => route.query.q,
+  (q) => (search.value = String(q ?? '')),
+)
 const typeFilter = ref<string[]>([])
 const locationFilter = ref<string[]>([])
 const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage', 'missing'])

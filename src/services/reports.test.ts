@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ageYears, countBy, repairCosts, shouldReplace } from './reports'
+import { ageYears, bucketCounts, countBy, repairCosts, shouldReplace } from './reports'
 
 describe('reports', () => {
   it('sums closed repair costs per asset', () => {
@@ -27,6 +27,36 @@ describe('reports', () => {
     expect(countBy(['x', 'y', 'y'], (s) => s)).toEqual([
       { label: 'y', n: 2 },
       { label: 'x', n: 1 },
+    ])
+  })
+
+  it('buckets dates by day and by week, ending today', () => {
+    const today = '2026-12-22'
+    const daily = bucketCounts(
+      ['2026-12-22', '2026-12-22', '2026-12-16', '2026-12-15', '2026-12-23'],
+      today,
+      7,
+      1,
+    )
+    expect(daily.map((b) => b.start)).toEqual([
+      '2026-12-16',
+      '2026-12-17',
+      '2026-12-18',
+      '2026-12-19',
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-22',
+    ])
+    expect(daily.map((b) => b.count)).toEqual([1, 0, 0, 0, 0, 0, 2])
+    const weekly = bucketCounts(
+      ['2026-12-22', '2026-12-16', '2026-12-15', '2026-12-09'],
+      today,
+      2,
+      7,
+    )
+    expect(weekly).toEqual([
+      { start: '2026-12-09', count: 2 },
+      { start: '2026-12-16', count: 2 },
     ])
   })
 })

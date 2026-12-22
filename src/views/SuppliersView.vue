@@ -50,8 +50,8 @@ const exportRows = () => [
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center mb-4">
-      <h1 class="text-h5 mr-auto">Suppliers</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Suppliers</h1>
       <v-btn
         v-if="auth.hasRole('admin')"
         color="primary"

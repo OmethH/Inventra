@@ -12,8 +12,8 @@ const onlyTech = computed(() => !auth.hasRole('admin', 'approver', 'location_man
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center flex-wrap ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">{{ onlyTech ? 'My jobs' : 'Repair jobs' }}</h1>
+    <div class="page-head">
+      <h1 class="text-h5">{{ onlyTech ? 'My jobs' : 'Repair jobs' }}</h1>
       <v-btn
         v-if="canReport"
         color="primary"

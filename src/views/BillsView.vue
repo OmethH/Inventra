@@ -10,8 +10,8 @@ const dialog = ref(false)
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center mb-4">
-      <h1 class="text-h5 mr-auto">Bills</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Bills</h1>
       <v-btn
         v-if="auth.hasRole('admin')"
         color="primary"

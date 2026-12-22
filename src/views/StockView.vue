@@ -49,8 +49,8 @@ const exportRows = () => [
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center flex-wrap ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Stock</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Stock</h1>
       <v-select
         v-model="typeFilter"
         :items="typeItems"

@@ -38,8 +38,8 @@ function openType(t: ItemTypeRow | null) {
 
 <template>
   <v-container fluid>
-    <div class="d-flex align-center flex-wrap ga-2 mb-4">
-      <h1 class="text-h5 mr-auto">Item types</h1>
+    <div class="page-head">
+      <h1 class="text-h5">Item types</h1>
       <v-text-field
         v-model="search"
         prepend-inner-icon="mdi-magnify"
