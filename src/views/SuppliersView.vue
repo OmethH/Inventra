@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -10,9 +12,9 @@ import { SUPPLY_LABELS, type SupplyKind } from '@/shared/types'
 const auth = useAuth()
 const router = useRouter()
 const suppliers = useSuppliers()
-const search = ref('')
-const supplies = ref<SupplyKind[]>([])
-const showInactive = ref(false)
+const search = useSaved('search', '')
+const supplies = useSaved<SupplyKind[]>('supplies', [])
+const showInactive = useSaved('showInactive', false)
 const dialog = ref(false)
 const filtered = computed(() =>
   suppliers.list.filter(
@@ -78,7 +80,9 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 160px; max-width: 280px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="supplies" :items="supplyItems" /></template>
+      </v-select>
       <v-switch v-model="showInactive" label="Show inactive" density="compact" hide-details />
       <ExportMenu name="suppliers" :rows="exportRows" />
     </div>

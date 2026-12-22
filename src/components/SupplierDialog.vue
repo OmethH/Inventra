@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
 import { ref, watch } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { useSuppliers, type SupplierRow } from '@/stores/suppliers'
@@ -77,7 +78,11 @@ async function save() {
           /></v-col>
         </v-row>
         <v-textarea v-model="form.address" label="Address" rows="2" auto-grow />
-        <v-select v-model="form.supplies" :items="supplyItems" label="Supplies" multiple chips />
+        <v-select v-model="form.supplies" :items="supplyItems" label="Supplies" multiple chips>
+          <template #prepend-item
+            ><SelectAll v-model="form.supplies" :items="supplyItems"
+          /></template>
+        </v-select>
         <v-textarea v-model="form.notes" label="Notes" rows="2" auto-grow />
         <v-switch
           v-if="supplier"

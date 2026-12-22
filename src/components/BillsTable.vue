@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useBills, type BillRow } from '@/composables/useApprovals'
 import ExportMenu from '@/components/ExportMenu.vue'
@@ -9,11 +11,11 @@ import { BILL_STATUS_LABELS, type BillStatus } from '@/shared/types'
 const props = defineProps<{ supplierId?: string }>()
 const router = useRouter()
 const { rows, loading } = useBills(computed(() => ({ supplierId: props.supplierId })))
-const statusFilter = ref<BillStatus[]>([])
-const supplierFilter = ref<string[]>([])
-const dateFrom = ref('')
-const dateTo = ref('')
-const search = ref('')
+const statusFilter = useSaved<BillStatus[]>('statusFilter', [])
+const supplierFilter = useSaved<string[]>('supplierFilter', [])
+const dateFrom = useSaved('dateFrom', '')
+const dateTo = useSaved('dateTo', '')
+const search = useSaved('search', '')
 const filtered = computed(() =>
   rows.value.filter(
     (b) =>
@@ -106,7 +108,9 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 150px; max-width: 240px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="statusFilter" :items="statusItems" /></template>
+      </v-select>
       <v-select
         v-if="!supplierId"
         v-model="supplierFilter"
@@ -117,7 +121,11 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 150px; max-width: 260px"
-      />
+      >
+        <template #prepend-item
+          ><SelectAll v-model="supplierFilter" :items="supplierItems"
+        /></template>
+      </v-select>
       <v-text-field
         v-model="dateFrom"
         type="date"

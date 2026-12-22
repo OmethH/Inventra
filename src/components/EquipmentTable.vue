@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
 import { useDisposals } from '@/composables/useApprovals'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { ASSET_STATUS_LABELS as STATUS_TEXT } from '@/shared/types'
@@ -26,9 +28,10 @@ const printLabels = () =>
     },
   })
 
-// ?q= comes from the top-bar search.
+// ?q= comes from the top-bar search and wins over the saved search.
 const route = useRoute()
-const search = ref(String(route.query.q ?? ''))
+const search = useSaved('search', '')
+if (route.query.q !== undefined) search.value = String(route.query.q)
 watch(
   () => route.query.q,
   (q) => (search.value = String(q ?? '')),
@@ -37,9 +40,14 @@ watch(search, (q) => {
   if (props.locationId || q === String(route.query.q ?? '')) return
   router.replace({ query: { ...route.query, q: q || undefined, focus: undefined } })
 })
-const typeFilter = ref<string[]>([])
-const locationFilter = ref<string[]>([])
-const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage', 'missing'])
+const typeFilter = useSaved<string[]>('typeFilter', [])
+const locationFilter = useSaved<string[]>('locationFilter', [])
+const statusFilter = useSaved<AssetStatus[]>('statusFilter', [
+  'in_use',
+  'under_repair',
+  'in_storage',
+  'missing',
+])
 
 const typeItems = computed(() =>
   catalog.types
@@ -148,7 +156,9 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         hide-details
         clearable
         style="min-width: 160px; max-width: 240px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="typeFilter" :items="typeItems" /></template>
+      </v-select>
       <v-select
         v-if="!locationId"
         v-model="locationFilter"
@@ -159,7 +169,11 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         hide-details
         clearable
         style="min-width: 160px; max-width: 240px"
-      />
+      >
+        <template #prepend-item
+          ><SelectAll v-model="locationFilter" :items="locationItems"
+        /></template>
+      </v-select>
       <v-select
         v-model="statusFilter"
         :items="statusItems"
@@ -169,7 +183,9 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         hide-details
         clearable
         style="min-width: 160px; max-width: 280px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="statusFilter" :items="statusItems" /></template>
+      </v-select>
       <ExportMenu name="equipment" :rows="exportRows" />
       <v-btn
         v-if="auth.hasRole('admin')"

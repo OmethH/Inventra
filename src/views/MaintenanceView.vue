@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { usePlans } from '@/composables/usePlans'
@@ -19,7 +20,7 @@ const editing = ref<PlanRow | null>(null)
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
-const showInactive = ref(false)
+const showInactive = useSaved('showInactive', false)
 const day = (iso: string) => fmtDate(new Date(iso + 'T12:00:00Z'))
 
 const visiblePlans = computed(() => plans.value.filter((p) => showInactive.value || p.active))

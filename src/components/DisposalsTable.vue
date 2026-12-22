@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -13,10 +15,10 @@ const props = defineProps<{ pendingOnly?: boolean }>()
 const auth = useAuth()
 const route = useRoute()
 const { rows, loading } = useDisposals(computed(() => ({ pendingOnly: props.pendingOnly })))
-const statusFilter = ref<DisposalStatus[]>([])
-const outcomeFilter = ref<string[]>([])
-const dateFrom = ref('')
-const dateTo = ref('')
+const statusFilter = useSaved<DisposalStatus[]>('statusFilter', [])
+const outcomeFilter = useSaved<string[]>('outcomeFilter', [])
+const dateFrom = useSaved('dateFrom', '')
+const dateTo = useSaved('dateTo', '')
 const day = (d: DisposalRow) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(d.createdAt.toDate())
 const filtered = computed(() =>
@@ -123,7 +125,11 @@ const exportRows = () => [
           density="compact"
           hide-details
           style="min-width: 150px; max-width: 240px"
-        />
+        >
+          <template #prepend-item
+            ><SelectAll v-model="statusFilter" :items="statusItems"
+          /></template>
+        </v-select>
         <v-select
           v-model="outcomeFilter"
           :items="outcomeItems"
@@ -133,7 +139,11 @@ const exportRows = () => [
           density="compact"
           hide-details
           style="min-width: 140px; max-width: 220px"
-        />
+        >
+          <template #prepend-item
+            ><SelectAll v-model="outcomeFilter" :items="outcomeItems"
+          /></template>
+        </v-select>
         <v-text-field
           v-model="dateFrom"
           type="date"

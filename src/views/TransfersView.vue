@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import { receiptShort } from '@/services/transfers'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref, watch } from 'vue'
@@ -16,12 +17,12 @@ const locations = useLocations()
 const catalog = useCatalog()
 const { rows, loading } = useTransfers(ref(undefined))
 
-const dateFrom = ref<string | null>(null)
-const dateTo = ref<string | null>(null)
-const locationFilter = ref<string | null>(null)
-const typeFilter = ref<string | null>(null)
-const userFilter = ref<string | null>(null)
-const search = ref('')
+const dateFrom = useSaved<string | null>('dateFrom', null)
+const dateTo = useSaved<string | null>('dateTo', null)
+const locationFilter = useSaved<string | null>('locationFilter', null)
+const typeFilter = useSaved<string | null>('typeFilter', null)
+const userFilter = useSaved<string | null>('userFilter', null)
+const search = useSaved('search', '')
 
 // Dates are compared as Colombo calendar days (YYYY-MM-DD).
 const day = (t: TransferRow) =>
@@ -137,6 +138,7 @@ function show(id: string) {
         v-model="search"
         prepend-inner-icon="mdi-magnify"
         placeholder="Search"
+        aria-label="Search transfers"
         density="compact"
         hide-details
         style="max-width: 220px"

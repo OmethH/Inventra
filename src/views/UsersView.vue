@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { db } from '@/firebase'
@@ -12,8 +14,8 @@ type Row = UserProfile & { id: string }
 const auth = useAuth()
 const locations = useLocations()
 const users = ref<Row[]>([])
-const search = ref('')
-const showInactive = ref(false)
+const search = useSaved('search', '')
+const showInactive = useSaved('showInactive', false)
 let unsub = () => {}
 
 onMounted(() => {
@@ -197,7 +199,11 @@ async function save() {
               closable-chips
               :rules="[managerNeedsLocation]"
               class="mt-2"
-            />
+            >
+              <template #prepend-item
+                ><SelectAll v-model="form.locationIds" :items="locationItems"
+              /></template>
+            </v-autocomplete>
             <v-switch
               v-model="form.active"
               label="Active (can sign in)"

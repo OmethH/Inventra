@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
 import { computed, ref, watch } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { useLocations } from '@/stores/locations'
@@ -196,7 +197,9 @@ async function save() {
             chips
             closable-chips
             :no-data-text="`No equipment at ${locations.name(fromSel)}`"
-          />
+          >
+            <template #prepend-item><SelectAll v-model="assetIds" :items="assetItems" /></template>
+          </v-autocomplete>
           <div class="text-subtitle-2 mb-2">Stock items</div>
           <v-row v-for="(l, i) in lines" :key="i" dense align="center">
             <v-col cols="12" sm="7">

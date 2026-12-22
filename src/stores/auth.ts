@@ -1,3 +1,4 @@
+import { clearSaved } from '@/composables/useSaved'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth'
@@ -63,6 +64,9 @@ export const useAuth = defineStore('auth', () => {
     actor,
     approver,
     login: (email: string, password: string) => signInWithEmailAndPassword(auth, email, password),
-    logout: () => signOut(auth),
+    logout: () => {
+      clearSaved()
+      return signOut(auth)
+    },
   }
 })

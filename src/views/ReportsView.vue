@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useBills } from '@/composables/useApprovals'
 import BillsTable from '@/components/BillsTable.vue'
@@ -8,10 +9,10 @@ import WarrantyReport from '@/components/WarrantyReport.vue'
 import AssetRegisterReport from '@/components/AssetRegisterReport.vue'
 import { fmtLKR } from '@/shared/format'
 
-const tab = ref('spend')
+const tab = useSaved('tab', 'spend')
 const { rows: bills, loading } = useBills(ref({}))
-const dateFrom = ref('')
-const dateTo = ref('')
+const dateFrom = useSaved('dateFrom', '')
+const dateTo = useSaved('dateTo', '')
 /** Approved bills in the date range, summed per supplier, biggest first. */
 const spend = computed(() => {
   const m = new Map<

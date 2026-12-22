@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -15,7 +17,7 @@ const locations = useLocations()
 const router = useRouter()
 const { rows: stock, loading } = useStock(ref(undefined))
 const dialog = ref(false)
-const typeFilter = ref<string[]>([])
+const typeFilter = useSaved<string[]>('typeFilter', [])
 
 const typeItems = computed(() =>
   catalog.types
@@ -60,7 +62,9 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 180px; max-width: 320px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="typeFilter" :items="typeItems" /></template>
+      </v-select>
       <ExportMenu name="stock" :rows="exportRows" />
       <v-btn
         v-if="auth.hasRole('admin')"

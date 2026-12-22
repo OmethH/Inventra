@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useAuth } from '@/stores/auth'
 import type { TransferRow } from '@/composables/useTransfers'
@@ -30,6 +31,9 @@ const canReceive = computed(
 )
 // Receive form: everything ticked as arrived by default.
 const receiving = ref(false)
+const arrivedItems = computed(() =>
+  (props.transfer?.lines ?? []).flatMap((l) => (l.kind === 'asset' ? [l.assetId] : [])),
+)
 const got = reactive<{ qty: Record<string, number>; assets: string[]; note: string }>({
   qty: {},
   assets: [],
@@ -156,6 +160,12 @@ async function reverse() {
         </v-alert>
         <div v-if="receiving">
           <div class="text-subtitle-2 mb-2">What arrived?</div>
+          <SelectAll
+            v-if="arrivedItems.length > 1"
+            v-model="got.assets"
+            :items="arrivedItems"
+            checkbox
+          />
           <template v-for="(l, i) in transfer.lines" :key="'r' + i">
             <v-number-input
               v-if="l.kind === 'stock'"

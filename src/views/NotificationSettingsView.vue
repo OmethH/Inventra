@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
 import { onMounted, ref } from 'vue'
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '@/firebase'
@@ -65,6 +66,11 @@ async function save() {
       <v-card v-for="[e, label] in events" :key="e" :title="label" variant="outlined" class="mb-4">
         <v-card-text>
           <div class="d-flex flex-wrap ga-4">
+            <SelectAll
+              v-model="settings.events[e].recipients"
+              :items="recipients.map(([r]) => r)"
+              checkbox
+            />
             <v-checkbox
               v-for="[r, rl] in recipients"
               :key="r"

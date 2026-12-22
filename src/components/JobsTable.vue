@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import SelectAll from '@/components/SelectAll.vue'
+import { useSaved } from '@/composables/useSaved'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useJobs, type JobRow } from '@/composables/useJobs'
 import { useAuth } from '@/stores/auth'
@@ -19,14 +21,14 @@ const auth = useAuth()
 const router = useRouter()
 const { rows, loading } = useJobs(computed(() => ({ locationId: props.locationId })))
 
-const show = ref<'open' | 'all'>('open')
-const statusFilter = ref<JobStatus[]>([])
-const locationFilter = ref<string[]>([])
-const assigneeFilter = ref<string[]>([])
-const priorityFilter = ref<JobPriority[]>([])
-const dateFrom = ref('')
-const dateTo = ref('')
-const search = ref('')
+const show = useSaved<'open' | 'all'>('show', 'open')
+const statusFilter = useSaved<JobStatus[]>('statusFilter', [])
+const locationFilter = useSaved<string[]>('locationFilter', [])
+const assigneeFilter = useSaved<string[]>('assigneeFilter', [])
+const priorityFilter = useSaved<JobPriority[]>('priorityFilter', [])
+const dateFrom = useSaved('dateFrom', '')
+const dateTo = useSaved('dateTo', '')
+const search = useSaved('search', '')
 
 const day = (j: JobRow) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(j.createdAt.toDate())
@@ -160,7 +162,9 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 150px; max-width: 240px"
-      />
+      >
+        <template #prepend-item><SelectAll v-model="statusFilter" :items="statusItems" /></template>
+      </v-select>
       <v-select
         v-if="!locationId"
         v-model="locationFilter"
@@ -171,7 +175,11 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 150px; max-width: 240px"
-      />
+      >
+        <template #prepend-item
+          ><SelectAll v-model="locationFilter" :items="locationItems"
+        /></template>
+      </v-select>
       <v-select
         v-if="auth.hasRole('admin', 'approver', 'location_manager')"
         v-model="assigneeFilter"
@@ -182,7 +190,11 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 150px; max-width: 240px"
-      />
+      >
+        <template #prepend-item
+          ><SelectAll v-model="assigneeFilter" :items="assigneeItems"
+        /></template>
+      </v-select>
       <v-select
         v-model="priorityFilter"
         :items="priorityItems"
@@ -192,7 +204,11 @@ const exportRows = () => [
         density="compact"
         hide-details
         style="min-width: 130px; max-width: 200px"
-      />
+      >
+        <template #prepend-item
+          ><SelectAll v-model="priorityFilter" :items="priorityItems"
+        /></template>
+      </v-select>
       <v-text-field
         v-model="dateFrom"
         type="date"

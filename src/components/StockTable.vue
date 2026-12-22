@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import ExportMenu from '@/components/ExportMenu.vue'
-import { computed, ref, toRef } from 'vue'
+import { computed, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useStock, type StockRow } from '@/composables/useAssets'
 import { useCatalog } from '@/stores/catalog'
@@ -10,8 +11,8 @@ const props = defineProps<{ locationId: string }>()
 const router = useRouter()
 const catalog = useCatalog()
 const { rows, loading } = useStock(toRef(props, 'locationId'))
-const search = ref('')
-const showEmpty = ref(false)
+const search = useSaved('search', '')
+const showEmpty = useSaved('showEmpty', false)
 
 const order = (id: string) => catalog.categories.find((c) => c.id === id)?.sortOrder ?? 0
 const filtered = computed(() =>

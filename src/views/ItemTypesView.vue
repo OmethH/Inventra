@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useAuth } from '@/stores/auth'
 import { useCatalog, type ItemTypeRow } from '@/stores/catalog'
@@ -6,8 +7,8 @@ import ItemTypeDialog from '@/components/ItemTypeDialog.vue'
 
 const auth = useAuth()
 const catalog = useCatalog()
-const search = ref('')
-const showInactive = ref(false)
+const search = useSaved('search', '')
+const showInactive = useSaved('showInactive', false)
 const dialog = ref(false)
 const selectedId = ref<string | null>(null)
 // Look the type up live so the dialog reflects saves (e.g. category changes, inUse lock).

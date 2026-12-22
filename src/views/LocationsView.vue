@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSaved } from '@/composables/useSaved'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -9,8 +10,8 @@ import { LOCATION_TYPE_LABELS } from '@/shared/types'
 const auth = useAuth()
 const locations = useLocations()
 const router = useRouter()
-const search = ref('')
-const showInactive = ref(false)
+const search = useSaved('search', '')
+const showInactive = useSaved('showInactive', false)
 const dialog = ref(false)
 
 const rows = computed(() => locations.list.filter((l) => showInactive.value || l.active))

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SelectAll from '@/components/SelectAll.vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
@@ -227,7 +228,9 @@ async function save() {
           closable-chips
           hint="New machines can be added from the bill page after saving."
           persistent-hint
-        />
+        >
+          <template #prepend-item><SelectAll v-model="assetIds" :items="assetItems" /></template>
+        </v-autocomplete>
         <div class="text-subtitle-2 mt-4">Stock on this bill</div>
         <v-table v-if="lines.length" density="compact">
           <tbody>
