@@ -162,3 +162,15 @@ router.beforeEach(async (to) => {
   if (to.meta.roles && !auth.hasRole(...to.meta.roles)) return '/'
   return true
 })
+
+// After a deploy, a tab opened on the previous version asks for page files that no longer exist.
+// Load the new version instead, once per page (the flag stops a reload loop if the error persists).
+router.onError((err, to) => {
+  const stale =
+    /dynamically imported module|Importing a module script failed|error loading dynamically/i
+  if (!stale.test(String(err?.message)) || sessionStorage.getItem('reloaded-for') === to.fullPath)
+    return
+  sessionStorage.setItem('reloaded-for', to.fullPath)
+  window.location.assign(to.fullPath)
+})
+router.afterEach(() => sessionStorage.removeItem('reloaded-for'))
