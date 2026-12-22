@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useBills, useDisposals } from '@/composables/useApprovals'
 import NotificationBell from '@/components/NotificationBell.vue'
+import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import { computed, ref, watch } from 'vue'
 import { createDueJobsDaily } from '@/services/maintenance'
 import { useRoute, useRouter } from 'vue-router'
@@ -134,6 +135,7 @@ async function logout() {
           <div class="text-caption">{{ roleLabel }}</div>
         </div>
         <NotificationBell />
+        <ChangePasswordDialog />
         <v-btn icon="mdi-logout" title="Sign out" @click="logout" />
       </v-app-bar>
     </template>
