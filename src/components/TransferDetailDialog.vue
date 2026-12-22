@@ -194,7 +194,9 @@ async function reverse() {
           />
         </v-list>
         <div v-if="transfer.reason" class="text-body-2 mt-2">Note: {{ transfer.reason }}</div>
-        <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+          error
+        }}</v-alert>
       </v-card-text>
       <v-card-actions>
         <v-btn

@@ -66,7 +66,7 @@ async function save() {
         />
       </v-card-text>
       <v-card-actions>
-        <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
         <span v-if="message" class="text-success ml-2">{{ message }}</span>
         <v-spacer />
         <v-btn color="primary" variant="flat" :loading="saving" @click="save">Save</v-btn>

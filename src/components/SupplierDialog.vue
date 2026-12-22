@@ -86,7 +86,9 @@ async function save() {
           color="primary"
           hide-details
         />
-        <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+          error
+        }}</v-alert>
       </v-card-text>
       <v-card-actions>
         <v-spacer />

@@ -11,6 +11,8 @@ declare module 'vue-router' {
 
 export const router = createRouter({
   history: createWebHistory(),
+  // Back returns to where you were; a new page starts at the top.
+  scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
     { path: '/login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
     { path: '/', component: () => import('@/views/HomeView.vue') },

@@ -201,7 +201,7 @@ function show(id: string) {
         <v-chip v-else-if="receiptShort(item)" size="small" color="warning">Short</v-chip>
         <v-chip v-else size="small" color="success">Completed</v-chip>
       </template>
-      <template #no-data>No transfers match.</template>
+      <template #no-data>No transfers to show.</template>
     </v-data-table>
 
     <TransferDialog v-model="newDialog" @done="(r) => show(r.id)" />

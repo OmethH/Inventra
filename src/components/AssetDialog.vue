@@ -224,7 +224,9 @@ async function save() {
               ><v-textarea v-model="form.notes" label="Notes" rows="2" auto-grow
             /></v-col>
           </v-row>
-          <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+          <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+            error
+          }}</v-alert>
         </v-form>
       </v-card-text>
       <v-card-actions>

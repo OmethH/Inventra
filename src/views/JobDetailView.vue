@@ -422,7 +422,7 @@ async function confirmMove() {
               >.
             </p>
             <v-text-field v-if="target !== 'cancelled'" v-model="note" label="Note (optional)" />
-            <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+            <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
           </v-card-text>
           <v-card-actions>
             <v-spacer />

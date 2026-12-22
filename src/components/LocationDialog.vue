@@ -75,7 +75,9 @@ async function save() {
           <v-select v-model="form.type" :items="types" label="Type" class="mt-2" />
           <v-textarea v-model="form.address" label="Address" rows="2" auto-grow />
           <v-switch v-model="form.active" label="Active" color="primary" hide-details />
-          <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+          <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+            error
+          }}</v-alert>
         </v-form>
       </v-card-text>
       <v-card-actions>

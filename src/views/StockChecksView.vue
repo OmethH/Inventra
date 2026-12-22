@@ -63,7 +63,7 @@ async function start() {
             submits; you review and confirm the differences.
           </p>
           <v-select v-model="pick" :items="items" label="Location" />
-          <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+          <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />

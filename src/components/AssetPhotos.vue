@@ -90,7 +90,9 @@ async function remove(p: Photo & { id: string }) {
         />
       </div>
       <div v-else class="text-medium-emphasis">No photos.</div>
-      <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+      <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+        error
+      }}</v-alert>
     </v-card-text>
 
     <v-dialog :model-value="!!viewing" max-width="900" @update:model-value="viewing = null">

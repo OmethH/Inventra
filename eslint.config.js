@@ -3,7 +3,7 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 import prettier from 'eslint-config-prettier'
 
 export default defineConfigWithVueTs(
-  { ignores: ['dist/**', 'functions/lib/**', 'docs/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'functions/lib/**', 'docs/**', 'node_modules/**', 'web-agent-testers/**'] },
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommended,
   prettier,

@@ -205,7 +205,9 @@ async function save() {
               :disabled="isSelf"
               hide-details
             />
-            <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+            <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+              error
+            }}</v-alert>
           </v-form>
         </v-card-text>
         <v-card-actions>

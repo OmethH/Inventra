@@ -267,7 +267,7 @@ async function save() {
         </v-card>
 
         <v-text-field v-model="reason" label="Reason / note" />
-        <v-alert v-if="error" type="error" density="compact">
+        <v-alert v-if="error" v-reveal type="error" density="compact">
           {{ error
           }}<template v-if="requested"> ({{ requested }} request(s) were already sent.)</template>
         </v-alert>

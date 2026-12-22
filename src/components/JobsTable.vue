@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useJobs, type JobRow } from '@/composables/useJobs'
+import { useAuth } from '@/stores/auth'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { ageDays, repairerLabel } from '@/services/jobs'
 import { fmtDate, fmtDateTime, isoDate } from '@/shared/format'
@@ -14,6 +15,7 @@ import {
 
 /** Repair jobs, all the user may see or one location's. */
 const props = defineProps<{ locationId?: string }>()
+const auth = useAuth()
 const router = useRouter()
 const { rows, loading } = useJobs(computed(() => ({ locationId: props.locationId })))
 
@@ -143,7 +145,8 @@ const exportRows = () => [
       <v-text-field
         v-model="search"
         prepend-inner-icon="mdi-magnify"
-        placeholder="Search no, item, problem"
+        placeholder="Search"
+        aria-label="Search jobs by number, item or problem"
         density="compact"
         hide-details
         style="min-width: 200px; max-width: 280px"
@@ -170,6 +173,7 @@ const exportRows = () => [
         style="min-width: 150px; max-width: 240px"
       />
       <v-select
+        v-if="auth.hasRole('admin', 'approver', 'location_manager')"
         v-model="assigneeFilter"
         :items="assigneeItems"
         label="Technician"

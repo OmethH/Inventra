@@ -182,7 +182,9 @@ async function save() {
             @picked="(s) => (supplierName = s?.name ?? null)"
           />
           <v-text-field v-model="note" label="Note" placeholder="e.g. Opening stock" />
-          <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+          <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+            error
+          }}</v-alert>
         </v-form>
       </v-card-text>
       <v-card-actions>

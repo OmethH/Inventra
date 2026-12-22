@@ -33,6 +33,10 @@ watch(
   () => route.query.q,
   (q) => (search.value = String(q ?? '')),
 )
+watch(search, (q) => {
+  if (props.locationId || q === String(route.query.q ?? '')) return
+  router.replace({ query: { ...route.query, q: q || undefined, focus: undefined } })
+})
 const typeFilter = ref<string[]>([])
 const locationFilter = ref<string[]>([])
 const statusFilter = ref<AssetStatus[]>(['in_use', 'under_repair', 'in_storage', 'missing'])
@@ -129,6 +133,8 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         v-model="search"
         prepend-inner-icon="mdi-magnify"
         placeholder="Search tag, name, brand, serial"
+        aria-label="Search equipment"
+        :autofocus="route.query.focus === '1'"
         density="compact"
         hide-details
         style="min-width: 220px; max-width: 320px"
@@ -189,6 +195,14 @@ const searchFilter = (_: unknown, q: string, item?: { raw: AssetRow }) => {
         (_: unknown, { item }: { item: AssetRow }) => router.push(`/equipment/${item.id}`)
       "
     >
+      <template #[`item.assetTag`]="{ item }">
+        <router-link
+          :to="`/equipment/${item.id}`"
+          class="text-high-emphasis font-weight-medium"
+          @click.stop
+          >{{ item.assetTag }}</router-link
+        >
+      </template>
       <template #[`item.itemTypeId`]="{ item }">{{
         catalog.type(item.itemTypeId)?.name ?? item.itemTypeName
       }}</template>

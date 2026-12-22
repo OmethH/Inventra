@@ -155,7 +155,14 @@ async function logout() {
 
 <template>
   <v-app>
-    <template v-if="!route.meta.public">
+    <div
+      v-if="!route.meta.public && !auth.profile"
+      class="d-flex align-center justify-center"
+      style="min-height: 100dvh"
+    >
+      <v-progress-circular indeterminate color="primary" aria-label="Loading" />
+    </div>
+    <template v-if="!route.meta.public && auth.profile">
       <v-navigation-drawer v-model="drawer" :temporary="mobile" color="nav" width="264" border="0">
         <div class="d-flex align-center ga-3 px-5 pt-6 pb-4">
           <div class="brand-mark"><v-icon icon="mdi-dumbbell" size="22" /></div>
@@ -174,16 +181,6 @@ async function logout() {
             to="/transfers?new=1"
           >
             New transfer
-          </v-btn>
-          <v-btn
-            v-else-if="seesItems"
-            block
-            color="primary"
-            size="large"
-            prepend-icon="mdi-qrcode-scan"
-            to="/scan"
-          >
-            Scan label
           </v-btn>
         </div>
         <v-list nav density="comfortable" color="primary" class="px-3">
@@ -210,7 +207,7 @@ async function logout() {
       </v-navigation-drawer>
 
       <v-app-bar flat color="background" class="app-bar" height="64">
-        <v-app-bar-nav-icon v-if="mobile" @click="drawer = !drawer" />
+        <v-app-bar-nav-icon v-if="mobile" aria-label="Open menu" @click="drawer = !drawer" />
         <div v-if="mobile" class="d-flex align-center ga-2 ml-1">
           <div class="brand-mark brand-mark--sm"><v-icon icon="mdi-dumbbell" size="18" /></div>
           <span class="font-weight-bold">Inventra</span>
@@ -231,11 +228,22 @@ async function logout() {
           aria-label="Search equipment"
           @keydown.enter="runSearch"
         />
-        <v-btn v-else-if="seesItems" icon="mdi-magnify" title="Search equipment" to="/equipment" />
+        <v-btn
+          v-else-if="seesItems"
+          icon="mdi-magnify"
+          title="Search equipment"
+          aria-label="Search equipment"
+          to="/equipment?focus=1"
+        />
         <NotificationBell />
         <v-menu location="bottom end">
           <template #activator="{ props }">
-            <v-btn v-bind="props" icon class="ml-1 mr-2" title="Account">
+            <v-btn
+              v-bind="props"
+              icon
+              class="ml-1 mr-2"
+              :aria-label="`Account menu: ${auth.displayName}`"
+            >
               <v-avatar color="primary" size="36">
                 <span class="text-body-2 font-weight-bold">{{ initials }}</span>
               </v-avatar>
@@ -272,7 +280,7 @@ async function logout() {
           <v-icon :icon="n.icon" />
           <span>{{ n.title }}</span>
         </v-btn>
-        <v-btn @click="drawer = true">
+        <v-btn aria-label="More pages" @click="drawer = true">
           <v-badge v-if="pendingApprovals" dot color="error"><v-icon icon="mdi-menu" /></v-badge>
           <v-icon v-else icon="mdi-menu" />
           <span>More</span>

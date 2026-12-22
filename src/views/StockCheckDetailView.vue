@@ -274,7 +274,9 @@ const RESULT_LABEL: Record<string, string> = {
             </v-list-item>
           </v-list>
         </v-card>
-        <v-alert v-if="error" type="error" density="compact" class="mb-2">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mb-2">{{
+          error
+        }}</v-alert>
         <div class="d-flex flex-wrap ga-2 align-center">
           <span v-if="message" class="text-success">{{ message }}</span>
           <v-spacer />
@@ -364,7 +366,7 @@ const RESULT_LABEL: Record<string, string> = {
               rows="2"
               auto-grow
             />
-            <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+            <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
           </v-card-text>
           <v-card-actions class="flex-wrap">
             <v-btn

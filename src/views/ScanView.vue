@@ -115,7 +115,9 @@ async function find() {
       This browser cannot scan in the app. Point your phone’s Camera app at the label instead: it
       opens the machine here. Or type the tag.
     </v-alert>
-    <v-alert v-if="error" type="warning" density="compact" class="mt-2">{{ error }}</v-alert>
+    <v-alert v-if="error" v-reveal type="warning" density="compact" class="mt-2">{{
+      error
+    }}</v-alert>
     <form class="d-flex ga-2 mt-4" @submit.prevent="find">
       <v-text-field
         v-model="tag"

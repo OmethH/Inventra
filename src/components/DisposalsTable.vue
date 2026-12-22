@@ -248,7 +248,7 @@ const exportRows = () => [
             rows="2"
             auto-grow
           />
-          <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+          <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
         </v-card-text>
         <v-card-actions>
           <v-spacer />

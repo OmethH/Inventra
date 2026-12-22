@@ -106,7 +106,7 @@ const exportRows = () => [
       Due jobs are also created automatically once a day, the first time an admin opens the app.
     </p>
     <v-alert v-if="message" type="success" density="compact" class="mb-4">{{ message }}</v-alert>
-    <v-alert v-if="error" type="error" density="compact" class="mb-4">{{ error }}</v-alert>
+    <v-alert v-if="error" v-reveal type="error" density="compact" class="mb-4">{{ error }}</v-alert>
 
     <v-card variant="outlined" title="Plans" class="mb-6">
       <template #append>

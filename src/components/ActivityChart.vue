@@ -15,6 +15,7 @@ const top = computed(() => {
     Math.ceil(n / 1000) * 1000
   )
 })
+const empty = computed(() => props.groups.every((g) => !g.a && !g.b))
 const pct = (n: number) => `${(n / top.value) * 100}%`
 const summary = computed(
   () =>
@@ -34,6 +35,9 @@ const summary = computed(
         <div v-for="t in [top, top / 2, 0]" :key="t" class="line">
           <span>{{ t }}</span>
         </div>
+      </div>
+      <div v-if="empty" class="empty text-body-2 text-medium-emphasis">
+        No transfers or repair jobs in this period.
       </div>
       <div class="groups">
         <div v-for="g in groups" :key="g.title" class="group" tabindex="0">
@@ -97,6 +101,14 @@ const summary = computed(
   opacity: 0.55;
   width: 22px;
   text-align: right;
+}
+.empty {
+  position: absolute;
+  inset: 0 0 24px 28px;
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  pointer-events: none;
 }
 .groups {
   position: relative;

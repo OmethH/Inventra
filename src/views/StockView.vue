@@ -124,4 +124,12 @@ const exportRows = () => [
   z-index: 1;
   white-space: nowrap;
 }
+/* Phones: the category column may wrap, so at least two branch columns stay in view. */
+@media (max-width: 599.98px) {
+  .matrix .sticky {
+    white-space: normal;
+    min-width: 120px;
+    max-width: 42vw;
+  }
+}
 </style>

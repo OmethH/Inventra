@@ -70,7 +70,9 @@ defineExpose({ show })
           autocomplete="new-password"
           @keyup.enter="save"
         />
-        <v-alert v-if="error" type="error" variant="tonal" density="compact">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" variant="tonal" density="compact">{{
+          error
+        }}</v-alert>
       </v-card-text>
       <v-card-actions>
         <v-spacer />

@@ -18,7 +18,7 @@ const locations = useLocations()
 const seesItems = computed(() => auth.hasRole('admin', 'approver', 'location_manager'))
 const seesMoney = computed(() => auth.hasRole('admin', 'approver'))
 
-const { rows: assets } = useAssets(ref(undefined))
+const { rows: assets, loading } = useAssets(ref(undefined))
 const { rows: jobs } = useJobs(ref({}))
 const { rows: transfers } = useTransfers(ref(undefined))
 const { rows: pendingBills } = useBills(computed(() => ({ pendingOnly: true })))
@@ -26,7 +26,7 @@ const { rows: pendingDisposals } = useDisposals(computed(() => ({ pendingOnly: t
 const { rows: bills } = useBills(ref({}))
 
 const today = isoDate()
-const firstName = computed(() => auth.displayName.split(/[\s@]/)[0])
+const firstName = computed(() => auth.displayName.replace(/\.$/, ''))
 const branches = computed(() => locations.list.filter((l) => l.active && l.type !== 'scrap'))
 const live = computed(() => assets.value.filter((a) => !['scrapped', 'sold'].includes(a.status)))
 const openJobs = computed(() => jobs.value.filter((j) => OPEN_JOB_STATUSES.includes(j.status)))
@@ -275,7 +275,9 @@ const total = computed(() => Math.max(1, live.value.length))
             <v-icon :icon="t.icon" size="20" class="text-medium-emphasis" />
           </div>
           <div class="d-flex flex-wrap align-end ga-2 mt-2">
-            <span class="tile-value mr-auto">{{ t.value.toLocaleString('en-LK') }}</span>
+            <span class="tile-value mr-auto">{{
+              loading && seesItems ? '…' : t.value.toLocaleString('en-LK')
+            }}</span>
             <v-chip
               v-if="t.chip"
               :color="t.chip.color"

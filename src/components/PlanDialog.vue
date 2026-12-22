@@ -190,7 +190,9 @@ async function save() {
           @picked="(p) => (supplierName = p?.name ?? '')"
         />
         <v-switch v-if="plan" v-model="active" label="Active" color="primary" hide-details />
-        <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+          error
+        }}</v-alert>
       </v-card-text>
       <v-card-actions>
         <v-spacer />

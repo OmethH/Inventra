@@ -59,7 +59,9 @@ async function reset() {
           autocomplete="current-password"
           required
         />
-        <v-alert v-if="error" type="error" density="compact" class="mb-4">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mb-4">{{
+          error
+        }}</v-alert>
         <v-alert v-if="info" type="info" density="compact" class="mb-4">{{ info }}</v-alert>
         <v-btn type="submit" color="primary" block size="large" :loading="busy">Sign in</v-btn>
         <v-btn variant="text" block class="mt-2" @click="reset">Forgot password?</v-btn>

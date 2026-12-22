@@ -58,5 +58,9 @@ const vuetify = createVuetify({
 })
 
 const app = createApp(App).use(createPinia()).use(router).use(vuetify)
+// v-reveal: an error message scrolls itself into view when it appears (dialogs scroll on phones).
+app.directive('reveal', {
+  mounted: (el: HTMLElement) => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+})
 installErrorReporting(app)
 app.mount('#app')

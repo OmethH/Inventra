@@ -187,7 +187,9 @@ const who = (b: { name: string; designation: string }) =>
         Approved by {{ who(bill.approval.by) }} on {{ fmtDateTime(bill.approval.at.toDate())
         }}<template v-if="bill.approval.note">: {{ bill.approval.note }}</template>
       </v-alert>
-      <v-alert v-if="error" type="error" density="compact" class="mb-4">{{ error }}</v-alert>
+      <v-alert v-if="error" v-reveal type="error" density="compact" class="mb-4">{{
+        error
+      }}</v-alert>
 
       <v-row>
         <v-col cols="12" md="7">
@@ -324,7 +326,7 @@ const who = (b: { name: string; designation: string }) =>
               rows="2"
               auto-grow
             />
-            <v-alert v-if="error" type="error" density="compact">{{ error }}</v-alert>
+            <v-alert v-if="error" v-reveal type="error" density="compact">{{ error }}</v-alert>
           </v-card-text>
           <v-card-actions>
             <v-spacer />

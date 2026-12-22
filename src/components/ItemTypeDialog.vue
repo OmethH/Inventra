@@ -241,7 +241,9 @@ const move = (i: number, by: -1 | 1) =>
           Save the type first, then add its categories.
         </div>
 
-        <v-alert v-if="error" type="error" density="compact" class="mt-2">{{ error }}</v-alert>
+        <v-alert v-if="error" v-reveal type="error" density="compact" class="mt-2">{{
+          error
+        }}</v-alert>
       </v-card-text>
       <v-card-actions>
         <v-spacer />
