@@ -57,6 +57,7 @@ const stockItems = computed(() =>
       value: s.id,
     })),
 )
+watch([locSel, assetSel, stockSel, quantity, problem], () => (error.value = ''))
 const pickedStock = computed(() => stock.value.find((s) => s.id === stockSel.value))
 
 watch(open, (o) => {

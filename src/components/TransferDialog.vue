@@ -57,6 +57,7 @@ const stockItems = computed(() =>
     })),
 )
 const toScrap = computed(() => toSel.value === SCRAP_ID)
+watch([fromSel, toSel, assetIds, lines], () => (error.value = ''), { deep: true })
 
 watch(open, (o) => {
   if (!o) return
@@ -191,6 +192,7 @@ async function save() {
             :items="assetItems"
             label="Equipment"
             multiple
+            clear-on-select
             chips
             closable-chips
             :no-data-text="`No equipment at ${locations.name(fromSel)}`"
@@ -224,6 +226,7 @@ async function save() {
                 variant="text"
                 size="small"
                 title="Remove"
+                aria-label="Remove this stock line"
                 @click="lines.splice(i, 1)"
               />
             </v-col>

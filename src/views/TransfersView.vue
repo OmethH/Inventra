@@ -2,7 +2,7 @@
 import { receiptShort } from '@/services/transfers'
 import ExportMenu from '@/components/ExportMenu.vue'
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import { useLocations } from '@/stores/locations'
 import { useCatalog } from '@/stores/catalog'
@@ -93,10 +93,14 @@ const selectedId = ref<string | null>(null)
 const selected = computed(() => rows.value.find((t) => t.id === selectedId.value) ?? null)
 // /transfers?open=<id> (links from notifications) opens that transfer.
 const route = useRoute()
+const router = useRouter()
 watch(
   () => route.query.new,
   (n) => {
-    if (n === '1' && auth.hasRole('admin')) newDialog.value = true
+    if (n !== '1') return
+    if (auth.hasRole('admin')) newDialog.value = true
+    // Drop ?new=1 so the sidebar's New transfer opens the dialog again next time.
+    router.replace({ query: { ...route.query, new: undefined } })
   },
   { immediate: true },
 )

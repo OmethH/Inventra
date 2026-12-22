@@ -36,6 +36,7 @@ const scanned = computed(() => route.query.scan === '1')
 const auth = useAuth()
 const asset = ref<AssetRow | null>(null)
 const history = ref<(HistoryEntry & { id: string })[]>([])
+const historyLoaded = ref(false)
 const state = ref<'loading' | 'ok' | 'missing'>('loading')
 const dialog = ref(false)
 const transferDialog = ref(false)
@@ -113,8 +114,14 @@ watch(
       ),
       onSnapshot(
         query(collection(ref, 'history'), orderBy('at', 'desc')),
-        (s) => (history.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as HistoryEntry) }))),
-        () => (history.value = []),
+        (s) => {
+          history.value = s.docs.map((d) => ({ id: d.id, ...(d.data() as HistoryEntry) }))
+          historyLoaded.value = true
+        },
+        () => {
+          history.value = []
+          historyLoaded.value = true
+        },
       ),
     ]
   },
@@ -305,7 +312,9 @@ const details = computed(() => {
                   {{ historyText(h) }}
                 </v-timeline-item>
               </v-timeline>
-              <div v-else class="text-medium-emphasis">No history yet.</div>
+              <div v-else class="text-medium-emphasis">
+                {{ historyLoaded ? 'No history yet.' : 'Loading history…' }}
+              </div>
             </v-card-text>
           </v-card>
         </v-col>

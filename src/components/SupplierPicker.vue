@@ -50,6 +50,7 @@ function onSaved(id: string, name: string) {
       icon="mdi-plus"
       variant="text"
       title="Add a new supplier"
+      aria-label="Add a new supplier"
       class="mt-2"
       @click="dialog = true"
     />
